@@ -1,128 +1,198 @@
-extends Node2D
+## ============================================================
+##  Capítulo 1 — La aldea en ruinas
+##  El caballero vuelve a su aldea y la encuentra arrasada por el
+##  ejército del Lord Caballero de la Sombra y por la banda de
+##  duendes saqueadores que lo sigue. Conoce a Aldric, un capitán
+##  oscuro que desertó esa misma noche, resiste varias hordas de
+##  duendes junto al Hermano Tomás y derrota a Grukk, su rey, que
+##  confiesa a dónde se llevaron a los aldeanos.
+##
+##  Enemigos de este mapa: soldados oscuros y duendes.
+## ============================================================
+extends CapituloHistoria
 
-@export_group("Movimiento Caballero Bueno")
-@export var velocidad: float = 250.0
+const POS_ENTRADA_ALDEA := Vector2(1450, 900)
+const POS_ALDRIC := Vector2(2450, 1250)
+const POS_MONJE := Vector2(2800, 940)
+const POS_CAMINO := Vector2(1900, 1300)
+const POS_CAMPAMENTO := Vector2(1150, 1350)
 
-@export_group("Sistema de Aliados")
-@export var monje_escena: PackedScene # Arrastra el Monje2.tscn aquí en el Inspector
+## Alrededor de la entrada de la aldea.
+const ENTRADAS_ALDEA: Array = [
+	Vector2(2150, 1250), Vector2(2250, 900), Vector2(1950, 1450),
+	Vector2(1000, 1250), Vector2(1700, 650),
+]
+## Alrededor de la casa de Tomás.
+const ENTRADAS_CASA: Array = [
+	Vector2(3250, 650), Vector2(3300, 1250), Vector2(2900, 1650),
+	Vector2(2250, 1550), Vector2(2350, 450),
+]
+## Entre los arbustos, de camino al campamento.
+const ENTRADAS_CAMINO: Array = [
+	Vector2(1600, 1700), Vector2(2300, 1650), Vector2(1500, 1000), Vector2(2300, 1050),
+]
+## Alrededor del campamento de Grukk.
+const ENTRADAS_CAMPAMENTO: Array = [
+	Vector2(800, 1100), Vector2(1500, 1100), Vector2(800, 1650), Vector2(1500, 1650),
+]
 
-@onready var sprite = $Caballero 
+## Los soldados de la aldea aguantan algo menos que en otros modos.
+var _soldado: Array = [ESC_SOLDADO, {"vida_maxima": 8}]
 
-var enemigos_muertos: int = 0
+var _posicion_grukk: Vector2 = POS_CAMPAMENTO
+var _grukk: Node2D
+
 
 func _ready() -> void:
+	numero_capitulo = 1
+	z_personajes = 2 # Igual que el caballero en este mapa.
 	y_sort_enabled = true
-	
-	# Buscamos en el grupo CaballeroMalo (por compatibilidad)
-	var enemigos = get_tree().get_nodes_in_group("CaballeroMalo")
-	
-	# También buscamos de forma directa si no están en el grupo (excluyendo al aliado HCaballeroMalo)
-	for nombre_enemigo in ["CaballeroMalo"]:
-		var nodo = get_node_or_null(nombre_enemigo)
-		if nodo and not nodo in enemigos:
-			enemigos.append(nodo)
-			
-	# Instanciar un segundo enemigo CaballeroMalo para mantener la meta de 2 enemigos en el mapa
-	var enemigo_escena = load("res://Scenes/UI/Personajes/Villanos/CaballeroMalo/caballero_malo.tscn")
-	if enemigo_escena:
-		var nuevo_malo = enemigo_escena.instantiate()
-		nuevo_malo.name = "CaballeroMalo2"
-		add_child(nuevo_malo)
-		var base_enemigo = get_node_or_null("CaballeroMalo")
-		if base_enemigo:
-			nuevo_malo.global_position = base_enemigo.global_position + Vector2(150, -50)
-		else:
-			nuevo_malo.global_position = Vector2(2335, 1145)
-		enemigos.append(nuevo_malo)
-			
-	# O buscamos a cualquier hijo directo que tenga la señal "murio" (excluyendo a HCaballeroMalo)
-	for hijo in get_children():
-		if hijo.name != "HCaballeroMalo" and hijo.has_signal("murio") and not hijo in enemigos:
-			enemigos.append(hijo)
-			
-	# Conectamos las señales
-	for enemigo in enemigos:
-		if enemigo.has_signal("murio") and not enemigo.murio.is_connected(_on_enemigo_murio):
-			enemigo.murio.connect(_on_enemigo_murio)
-			print("Conectado con éxito a: ", enemigo.name)
+	super._ready()
 
-func _physics_process(delta: float) -> void:
-	# Tu movimiento original (sin lag)
-	var direccion = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
-	
-	if direccion != Vector2.ZERO:
-		position += direccion.normalized() * velocidad * delta
 
-	if direccion.x != 0 and sprite != null:
-		sprite.flip_h = direccion.x < 0
+func _iniciar_capitulo() -> void:
+	await _llegada()
+	await _saqueadores()
+	await _conocer_a_aldric()
+	await _buscar_sobrevivientes()
+	await _defender_a_tomas()
+	await _camino_al_campamento()
+	await _rey_de_los_duendes()
+	await _botin_y_revelacion()
+	await completar_capitulo()
 
-# Esta función se activa automáticamente cuando un CaballeroMalo muere
-func _on_enemigo_murio(posicion_muerte: Vector2) -> void:
-	_do_on_enemigo_murio.call_deferred(posicion_muerte)
 
-func _do_on_enemigo_murio(posicion_muerte: Vector2) -> void:
-	enemigos_muertos += 1
-	print("Enemigo muerto. Total derrotados: ", enemigos_muertos)
-	
-	# El primer caballero que muere invoca al monje aliado
-	if enemigos_muertos == 1:
-		if monje_escena:
-			var monje = monje_escena.instantiate()
-			add_child(monje)
-			monje.global_position = Vector2(2335, 1145) 
-			print("Mapa: Monje programado para aparecer en el siguiente frame.")
-			
-	# El segundo caballero que muere corta la escena y regresa al menú
-	if enemigos_muertos >= 2:
-		_mostrar_continuara()
+func _llegada() -> void:
+	await dialogo.reproducir([
+		{"quien": "", "texto": "Tras meses defendiendo la frontera, el caballero vuelve a la aldea donde creció."},
+		{"quien": yo, "texto": "No se oye la campana, ni a los niños, ni al herrero... ¿Eso es humo?"},
+	])
+	objetivo.mostrar("Investiga la aldea")
+	await llegar_a(POS_ENTRADA_ALDEA, 220.0)
 
-func _mostrar_continuara() -> void:
-	print("Límite alcanzado: Cortando escena para mostrar 'Continuará...'")
-	
-	# Desactivar el procesamiento del jugador para evitar movimientos
-	var jugador = get_tree().get_first_node_in_group("jugador")
-	if not jugador:
-		jugador = get_tree().get_first_node_in_group("Jugador")
-	if not jugador:
-		jugador = get_node_or_null("Caballero")
-	if jugador:
-		jugador.set_physics_process(false)
-		jugador.set_process(false)
-		if "velocity" in jugador:
-			jugador.velocity = Vector2.ZERO
-		if "sprite" in jugador and jugador.sprite:
-			jugador.sprite.play("idle")
-			
-	# Crear un CanvasLayer para la pantalla de transición
-	var canvas = CanvasLayer.new()
-	canvas.layer = 100
-	add_child(canvas)
-	
-	# Fondo negro
-	var fondo = ColorRect.new()
-	fondo.color = Color(0, 0, 0, 0) # Empieza transparente para el fade in
-	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	canvas.add_child(fondo)
-	
-	# Mensaje "Continuará..."
-	var label = Label.new()
-	label.text = "Continuará..."
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	label.add_theme_font_size_override("font_size", 48)
-	label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.5)) # Dorado elegante
-	label.modulate.a = 0.0 # Empieza transparente
-	canvas.add_child(label)
-	
-	# Transición de desvanecimiento
-	var tween = create_tween()
-	tween.set_parallel(true)
-	tween.tween_property(fondo, "color:a", 1.0, 1.5)
-	tween.tween_property(label, "modulate:a", 1.0, 1.5)
-	
-	await tween.finished
-	await get_tree().create_timer(2.0).timeout
-	
-	# Redirigir al menú principal
-	get_tree().change_scene_to_file("res://Scenes/UI/MainMenu.tscn")
+
+## Primera pelea: soldados y duendes saqueando, en dos oleadas.
+func _saqueadores() -> void:
+	await dialogo.reproducir([
+		{"quien": SOLDADO, "texto": "¿Y ese de la armadura azul? ¡Un caballero que llegó tarde a la fiesta! ¡A él!"},
+		{"quien": "", "texto": "Los duendes se preparan, embisten y huyen. Golpéalos mientras se preparan."},
+	])
+	await hordas([
+		{"tipos": [_soldado, ESC_DUENDE], "total": 4, "simultaneos": 4},
+		{"tipos": [ESC_DUENDE, ESC_DUENDE, _soldado], "total": 6, "simultaneos": 4},
+	], ENTRADAS_ALDEA, "Derrota a los saqueadores")
+
+
+func _conocer_a_aldric() -> void:
+	crear_aliado(POS_ALDRIC, false)
+	var npc = crear_npc(aliado)
+	objetivo.mostrar("Habla con el caballero de armadura oscura")
+	await hablar_con(npc)
+	npc.queue_free()
+	await dialogo.reproducir([
+		{"quien": ALDRIC, "texto": "...Si vienes a terminar el trabajo, hazlo rápido. No pienso defenderme."},
+		{"quien": yo, "texto": "Llevas la armadura de los que quemaron mi aldea. Dame una razón para no atacarte."},
+		{"quien": ALDRIC, "texto": "No tengo ninguna buena. Me llamo Aldric. Fui capitán de la vanguardia del Lord, y esta noche marché con ellos."},
+		{"quien": ALDRIC, "texto": "Nos dijeron que era una aldea de espías. Encontré a un herrero, a unos niños y a un monje tocando la campana."},
+		{"quien": ALDRIC, "texto": "Cuando ordenaron encadenarlos y quemar la capilla... bajé la espada. Mis hombres me dieron por muerto."},
+		{"quien": yo, "texto": "¿Y crees que eso borra lo que hiciste?"},
+		{"quien": ALDRIC, "texto": "No. Por eso no huí. Los soldados se llevaron a la gente, pero Grukk y sus duendes se quedaron a saquear."},
+		{"quien": ALDRIC, "texto": "Déjame pelear a tu lado y reparar algo de esto."},
+		{"quien": yo, "texto": "Si levantas la espada contra mí o contra mi gente, no habrá segunda oportunidad. Vamos, primero los sobrevivientes."},
+		{"quien": "", "texto": "Aldric se une a ti. Atacará por su cuenta a cualquier enemigo cercano."},
+	])
+	activar_aliado()
+
+
+func _buscar_sobrevivientes() -> void:
+	var monje = crear_monje(POS_MONJE)
+	var npc = crear_npc(monje, 110.0)
+	objetivo.mostrar("Busca sobrevivientes entre las casas")
+	await hablar_con(npc)
+	await dialogo.reproducir([
+		{"quien": TOMAS, "texto": "¡Atrás, criaturas! Tengo un bastón y... ¡Bendita sea la luz, eres tú!"},
+		{"quien": TOMAS, "texto": "Encadenaron a todos y se los llevaron al norte. ¡Y tú! ¡Tú eras el capitán que daba las órdenes!"},
+		{"quien": ALDRIC, "texto": "Lo era, hermano. Y vi su campana. Fue lo que me hizo bajar la espada."},
+		{"quien": TOMAS, "texto": "...Entonces no sonó en vano. Ven, muchacho, una oración te pondrá en pie."},
+	])
+	curar_jugador()
+	await dialogo.reproducir([
+		{"quien": TOMAS, "texto": "¿Oyen esas risitas? ¡Los duendes vuelven por lo que queda de la capilla! ¡Son muchísimos!"},
+	])
+
+
+## Horda creciente: tres oleadas cada vez más grandes alrededor de la casa.
+func _defender_a_tomas() -> void:
+	await hordas([
+		{"tipos": [ESC_DUENDE], "total": 6, "simultaneos": 4},
+		{"tipos": [ESC_DUENDE, ESC_DUENDE, _soldado], "total": 9, "simultaneos": 5},
+		{"tipos": [ESC_DUENDE, ESC_DUENDE, ESC_DUENDE, _soldado], "total": 12, "simultaneos": 6},
+	], ENTRADAS_CASA, "Protege la casa de Tomás")
+	curar_jugador()
+	await dialogo.reproducir([
+		{"quien": DUENDE, "texto": "¡Retirada! ¡Retirada! ¡Hay que avisarle a Grukk!"},
+		{"quien": TOMAS, "texto": "¡Huyen hacia la casa quemada del oeste! Allí tienen su campamento."},
+		{"quien": ALDRIC, "texto": "Grukk guarda allí todo lo que roba. Si lo atrapamos, nos dirá la ruta de los prisioneros."},
+	])
+
+
+## Emboscada en el camino: los duendes salen de los arbustos.
+func _camino_al_campamento() -> void:
+	objetivo.mostrar("Ve al campamento de los duendes")
+	await llegar_a(POS_CAMINO, 260.0)
+	await hordas([
+		{"tipos": [ESC_DUENDE, ESC_DUENDE, _soldado], "total": 7, "simultaneos": 5},
+	], ENTRADAS_CAMINO, "Sobrevive a la emboscada")
+	objetivo.mostrar("Ve al campamento de los duendes")
+	await llegar_a(POS_CAMPAMENTO, 280.0)
+
+
+func _rey_de_los_duendes() -> void:
+	await dialogo.reproducir([
+		{"quien": GRUKK, "texto": "¿Quién entra al palacio de Grukk? ¡El caballero azul y el capitán traidor!"},
+		{"quien": ALDRIC, "texto": "Tu corona está hecha de cucharas robadas, Grukk. ¿A dónde llevaron a los aldeanos?"},
+		{"quien": GRUKK, "texto": "¡Grukk no habla con comida! ¡Guardia real, a ellos!"},
+	])
+	await hordas([
+		{"tipos": [ESC_DUENDE, ESC_DUENDE, _soldado], "total": 8, "simultaneos": 5},
+	], ENTRADAS_CAMPAMENTO, "Derrota a la guardia de Grukk")
+
+	await dialogo.reproducir([
+		{"quien": GRUKK, "texto": "¡Todo lo tiene que hacer Grukk! ¡Prepárate, caballero!"},
+		{"quien": ALDRIC, "texto": "¡Cuando brille en rojo, va a embestir! ¡Apártate y golpéalo después!"},
+	])
+	var grukk = crear_enemigo(ESC_JEFE_DUENDE, POS_CAMPAMENTO + Vector2(0, 250), {"vida_maxima": 34, "se_rinde": true})
+	_grukk = grukk
+	marcar_jefe(grukk, GRUKK)
+	grukk.invoco.connect(registrar_enemigo)
+	# Guardar dónde cae Grukk para soltar ahí lo que robó.
+	grukk.murio.connect(func(posicion): _posicion_grukk = posicion)
+	await esperar_enemigos([grukk], "Derrota a Grukk")
+	# Los duendes que queden sin su rey se dispersan.
+	for enemigo in get_tree().get_nodes_in_group("enemigos"):
+		if enemigo is Duende and enemigo.has_method("desvanecer_y_morir"):
+			enemigo.desvanecer_y_morir()
+
+
+func _botin_y_revelacion() -> void:
+	await dialogo.reproducir([
+		{"quien": GRUKK, "texto": "¡Ay, ay! ¡Basta! ¡Grukk se rinde! ¡Grukk habla!"},
+		{"quien": GRUKK, "texto": "Se los llevaron a las Tierras Oscuras, por el paso de piedra negra. ¡Pero el Guardián de las Sombras vigila el paso!"},
+		{"quien": ALDRIC, "texto": "Una criatura que el Lord despertó con magia negra. Nunca ha perdido un combate."},
+		{"quien": yo, "texto": "Siempre hay una primera vez."},
+		{"quien": GRUKK, "texto": "¡Locos! ¡Tomen la armadura del cuartel, pero dejen ir a Grukk!"},
+	])
+	if is_instance_valid(_grukk):
+		_grukk.huir(_posicion_grukk + Vector2(-700, 250))
+	var armadura = soltar_botin("armadura_cuero", _posicion_grukk)
+	objetivo.mostrar("Recoge la armadura (Enter o botón de mano)")
+	await esperar_recoger(armadura)
+	objetivo.mostrar("Equípala desde la mochila cuando quieras")
+	await esperar(2.5)
+	var monje = crear_monje(POS_CAMPAMENTO + Vector2(220, -60))
+	await dialogo.reproducir([
+		{"quien": TOMAS, "texto": "Yo cuidaré lo que queda de la capilla. Cuando vuelvan, la campana estará sonando."},
+		{"quien": ALDRIC, "texto": "El paso de piedra negra está a un día de marcha. Si salimos ahora, aún podemos alcanzarlos."},
+		{"quien": yo, "texto": "Entonces no perdamos tiempo. Nadie se queda atrás."},
+	])
+	monje.queue_free()
