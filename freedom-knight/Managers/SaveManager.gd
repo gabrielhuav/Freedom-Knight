@@ -6,6 +6,14 @@ var partida_actual: String = ""
 var escribiendo_texto: bool = false
 var dificultad_juego: int = 1 # 0 = Facil, 1 = Medio, 2 = Dificil
 var modo_juego: String = "Arcade"
+var lanceros_veteranos: bool = false
+var encuentro_inicial_lancero: bool = false
+var high_score: int = 0
+
+## Hard-mode AI applies only to solo Arcade (never during a LAN session).
+func es_combate_veterano() -> bool:
+	var en_lan: bool = NetworkManager.peer != null and NetworkManager.is_multiplayer_active()
+	return (lanceros_veteranos or dificultad_juego >= 2) and not en_lan
 
 func _ready():
 	var dir = DirAccess.open("user://")
@@ -17,6 +25,9 @@ func _ready():
 	cargar_config()
 
 func guardar_datos_con_nombre(nombre_partida: String, datos: Dictionary) -> void:
+	datos["lanceros_veteranos"] = lanceros_veteranos
+	datos["modo_juego"] = modo_juego
+	datos["dificultad_juego"] = dificultad_juego
 	datos["nombre_jugador"] = nombre_jugador
 	datos["nombre_partida"] = nombre_partida
 	partida_actual = nombre_partida # Rastrear como la partida actual
@@ -102,6 +113,11 @@ func cargar_y_posicionar_datos(datos: Dictionary) -> void:
 		nombre_jugador = datos["nombre_jugador"]
 	if datos.has("nombre_partida"):
 		partida_actual = datos["nombre_partida"]
+
+	lanceros_veteranos = datos.get("lanceros_veteranos", false) == true
+	encuentro_inicial_lancero = false
+	modo_juego = datos.get("modo_juego", "Arcade")
+	dificultad_juego = clampi(int(datos.get("dificultad_juego", 1)), 0, 2)
 	
 	var old_scene = get_tree().current_scene
 	
@@ -174,6 +190,8 @@ func cargar_y_posicionar_datos(datos: Dictionary) -> void:
 			escenario.dragon_spawned = datos["dragon_spawned"]
 		if datos.has("guardian_spawned") and "guardian_spawned" in escenario:
 			escenario.guardian_spawned = datos["guardian_spawned"]
+		if datos.has("score_actual") and escenario.has_method("restaurar_score"):
+			escenario.restaurar_score(int(datos["score_actual"]))
 
 		# Cargar el mapa correcto si el índice es mayor a 0
 		if datos.has("indice_mapa_actual") and "indice_mapa_actual" in escenario:
@@ -249,7 +267,7 @@ func cargar_y_posicionar() -> void:
 
 # --- PERSISTENCIA DE CONFIGURACIÓN ---
 func guardar_config() -> void:
-	var config = {"nombre_jugador": nombre_jugador}
+	var config = {"nombre_jugador": nombre_jugador, "high_score": high_score}
 	var file = FileAccess.open("user://config.json", FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(config))
@@ -265,3 +283,12 @@ func cargar_config() -> void:
 			if typeof(config) == TYPE_DICTIONARY:
 				if config.has("nombre_jugador"):
 					nombre_jugador = config["nombre_jugador"]
+				if config.has("high_score"):
+					high_score = maxi(0, int(config["high_score"]))
+
+func actualizar_high_score(nuevo_score: int) -> bool:
+	if nuevo_score > high_score:
+		high_score = nuevo_score
+		guardar_config()
+		return true
+	return false

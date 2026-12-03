@@ -14,6 +14,7 @@ extends Node2D
 var enemigo_scene   : PackedScene = preload("res://Scenes/UI/Personajes/Villanos/CaballeroMalo/caballero_malo.tscn")
 var arquero_scene   : PackedScene = preload("res://Scenes/UI/Personajes/Villanos/Arquero/Arquero.tscn")
 var lancero_scene   : PackedScene = preload("res://Scenes/UI/Personajes/Villanos/Lancero/lancero.tscn")
+const LANCERO_VETERANO := preload("res://Scenes/UI/Personajes/Villanos/Lancero/lancero_veterano.tscn")
 var vikingo_scene   : PackedScene = preload("res://Scenes/UI/Personajes/Villanos/Vikingo/vikingo.tscn")
 var pocion_scene    : PackedScene = preload("res://Scenes/UI/PocionesHechizos/PocionDeVida.tscn")
 var pocion_velocidad_scene : PackedScene = preload("res://Scenes/UI/PocionesHechizos/PocionDeVelocidad.tscn")
@@ -75,6 +76,8 @@ var jefe_activo    : bool = false
 var dragon_spawned : bool = false
 var guardian_spawned: bool = false
 var es_boss_rush   : bool = false
+var label_score    : Label
+var score_actual   : int = 0
 
 const SYNC_RATE_REMOTE: float = 0.05  # 20Hz para jugadores remotos
 
@@ -109,6 +112,8 @@ var _remote_players_container: Node2D = null
 #  READY
 # ─────────────────────────────────────────────────────────────
 func _ready() -> void:
+	var encuentro_inicial := SaveManager.encuentro_inicial_lancero
+	SaveManager.encuentro_inicial_lancero = false
 	es_boss_rush = (SaveManager.modo_juego == "BossRush")
 	y_sort_enabled = true
 	_calcular_limites()
@@ -153,7 +158,10 @@ func _ready() -> void:
 				n.queue_free()
 
 			await get_tree().create_timer(1.5).timeout
-			_mantener_caballeros()
+			if encuentro_inicial:
+				_spawnear_un_lancero(true)
+			else:
+				_mantener_caballeros()
 			_spawnear_gatas_iniciales()
 
 func _should_run_host_logic() -> bool:
@@ -462,6 +470,17 @@ func _crear_ui_contador() -> void:
 	canvas.layer = 2
 	add_child(canvas)
 
+	label_score = Label.new()
+	label_score.name = "PuntajeLabel"
+	label_score.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label_score.add_theme_font_size_override("font_size", 16)
+	label_score.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
+	label_score.add_theme_color_override("font_outline_color", Color.BLACK)
+	label_score.add_theme_constant_override("outline_size", 4)
+	label_score.text = "Puntaje: 0  |  Récord: %d" % SaveManager.high_score
+	label_score.position = Vector2(20, 102)
+	canvas.add_child(label_score)
+
 	label_contador_muertes = Label.new()
 	label_contador_muertes.add_theme_font_size_override("font_size", 16)
 	label_contador_muertes.add_theme_color_override("font_color", Color(1.0, 0.4, 0.4))
@@ -481,6 +500,7 @@ func _on_enemigo_murio(_pos) -> void:
 	_soltar_equipo_aleatorio(_pos, false)
 	enemigos_derrotados += 1
 	caballeros_vivos    -= 1
+	sumar_puntos(100)
 	_subir_dificultad()
 	get_tree().call_group("mascotas", "registrar_muerte_enemigo")
 	await get_tree().create_timer(1.0).timeout
@@ -511,6 +531,7 @@ func _on_vikingo_murio(_pos) -> void:
 	_soltar_equipo_aleatorio(_pos, false)
 	vikingos_derrotados += 1
 	vikingos_vivos      -= 1
+	sumar_puntos(250)
 	_subir_dificultad()
 	get_tree().call_group("mascotas", "registrar_muerte_enemigo")
 	await get_tree().create_timer(1.2).timeout
@@ -582,13 +603,14 @@ func _mantener_lanceros() -> void:
 		_spawnear_un_lancero()
 		await get_tree().create_timer(0.5).timeout
 
-func _spawnear_un_lancero() -> void:
+func _spawnear_un_lancero(inicial: bool = false) -> void:
 	if not lancero_scene or not PlayerRegistry.any_player_alive() or jefe_activo: return
-	if lanceros_vivos >= max_lanceros_simultaneos: return
-	var nuevo = lancero_scene.instantiate()
+	if not inicial and lanceros_vivos >= max_lanceros_simultaneos: return
+	var escena: PackedScene = LANCERO_VETERANO if SaveManager.es_combate_veterano() else lancero_scene
+	var nuevo = escena.instantiate()
 	nuevo.name = "Lancero_" + str(Time.get_ticks_msec()) + "_" + str(randi() % 1000)
 	add_child(nuevo, true)
-	nuevo.global_position = _pos_aleatoria_lejos_del_player()
+	nuevo.global_position = _pos_aleatoria_cerca_de_posicion(player.global_position, 190, 220) if inicial else _pos_aleatoria_lejos_del_player()
 	nuevo.add_to_group("enemigos")
 	lanceros_vivos += 1
 	_aplicar_stats_lancero(nuevo)
@@ -639,6 +661,7 @@ func _on_arquero_murio(_pos) -> void:
 	_soltar_equipo_aleatorio(_pos, false)
 	arqueros_vivos    -= 1
 	arqueros_derrotados += 1
+	sumar_puntos(150)
 	_subir_dificultad()
 	get_tree().call_group("mascotas", "registrar_muerte_enemigo")
 
@@ -646,6 +669,7 @@ func _on_lancero_murio(_pos) -> void:
 	_soltar_equipo_aleatorio(_pos, false)
 	lanceros_vivos    -= 1
 	lanceros_derrotados += 1
+	sumar_puntos(200)
 	_subir_dificultad()
 	get_tree().call_group("mascotas", "registrar_muerte_enemigo")
 	await get_tree().create_timer(1.0).timeout
@@ -691,9 +715,11 @@ func _subir_dificultad() -> void:
 	var muertes_totales = enemigos_derrotados + arqueros_derrotados + lanceros_derrotados + vikingos_derrotados
 
 	# Obtener umbrales adaptativos en base a la cantidad de jugadores en la partida
+	var modo_veterano: bool = SaveManager.es_combate_veterano()
 	var umbral_50 = _get_umbral_adaptativo(50)
-	var umbral_70 = _get_umbral_adaptativo(70)
-	var umbral_15 = _get_umbral_adaptativo(15)
+	var umbral_lancero = _get_umbral_adaptativo(12 if modo_veterano else 50)
+	var umbral_70 = _get_umbral_adaptativo(20 if modo_veterano else 70)
+	var umbral_15 = _get_umbral_adaptativo(5 if modo_veterano else 15)
 
 	# Escalar multiplicador por cantidad de jugadores vivos
 	var alive_players_count = max(1, PlayerRegistry.get_alive_players().size())
@@ -771,8 +797,8 @@ func _subir_dificultad() -> void:
 		max_arqueros_simultaneos = 0
 
 	# ── Lanceros ─────────────────────────────────────────────────
-	if muertes_totales >= umbral_50:
-		max_lanceros_simultaneos = min(2 + alive_players_count, (1 + int(floor((muertes_totales - umbral_50) / 15.0))) * alive_players_count)
+	if muertes_totales >= umbral_lancero:
+		max_lanceros_simultaneos = min(2 + alive_players_count, (1 + int(floor((muertes_totales - umbral_lancero) / 15.0))) * alive_players_count)
 	else:
 		max_lanceros_simultaneos = 0
 
@@ -787,7 +813,9 @@ func _subir_dificultad() -> void:
 	_mantener_vikingos.call_deferred()
 
 	if muertes_totales >= umbral_15 and is_instance_valid(timer_arqueros):
-		if muertes_totales >= umbral_50:
+		if modo_veterano:
+			tiempo_entre_arqueros = max(4.8, 8.5 - floor((muertes_totales - umbral_15) / 6.0))
+		elif muertes_totales >= umbral_50:
 			tiempo_entre_arqueros = max(6.0, 14.0 - floor((muertes_totales - umbral_50) / 8.0))
 		else:
 			tiempo_entre_arqueros = max(6.0, 10.0 - floor((muertes_totales - umbral_15) / 5.0))
@@ -839,6 +867,7 @@ func _spawnear_guardian() -> void:
 
 func _on_guardian_murio(_posicion: Vector2) -> void:
 	print("[JEFE] Guardián de las Sombras derrotado")
+	sumar_puntos(1200)
 	for i in range(2):
 		_spawnear_pocion()
 	jefe_activo = false
@@ -898,6 +927,7 @@ func _on_jefe_boss_rush_murio(_pos) -> void:
 	_soltar_equipo_aleatorio(_pos, true)
 	enemigos_derrotados += 1
 	jefe_activo = false
+	sumar_puntos(1000)
 	_subir_dificultad()
 	get_tree().call_group("mascotas", "registrar_muerte_enemigo")
 	await get_tree().create_timer(3.0).timeout
@@ -1070,7 +1100,10 @@ func _cambiar_mapa(config: Dictionary) -> void:
 		add_child(jefe, true)
 		jefe.global_position = _pos_aleatoria_lejos_del_player()
 		if jefe.has_signal("murio"):
-			jefe.murio.connect(func(_pos_jefe): _cargar_siguiente_escena_real.call_deferred(config))
+			jefe.murio.connect(func(_pos_jefe):
+				sumar_puntos(1500)
+				_cargar_siguiente_escena_real.call_deferred(config)
+			)
 		print("[JEFE] ¡El Lord Caballero de la Sombra ha aparecido!")
 
 func _spawnear_jefe_dragon() -> void:
@@ -1119,6 +1152,7 @@ func _spawnear_jefe_dragon() -> void:
 func _on_dragon_murio(_posicion) -> void:
 	_soltar_equipo_aleatorio(_posicion, true)
 	print("[DRAGON] ¡El Dragón ha sido derrotado!")
+	sumar_puntos(2500)
 	
 	if NetworkManager.is_multiplayer_active() and NetworkManager.is_server():
 		rpc_mostrar_banner_victoria.rpc()
@@ -1398,6 +1432,25 @@ func _get_player_camera() -> Camera2D:
 		if cam:
 			return cam
 	return null
+
+func sumar_puntos(puntos: int) -> void:
+	score_actual += puntos
+	_actualizar_ui_score(SaveManager.actualizar_high_score(score_actual))
+
+func restaurar_score(puntaje: int) -> void:
+	score_actual = maxi(0, puntaje)
+	SaveManager.actualizar_high_score(score_actual)
+	_actualizar_ui_score(false)
+
+func _actualizar_ui_score(es_nuevo_record: bool = false) -> void:
+	if not is_instance_valid(label_score):
+		return
+	if es_nuevo_record:
+		label_score.text = "★ ¡NUEVO RÉCORD! ★\nPuntaje: %d  |  Récord: %d" % [score_actual, SaveManager.high_score]
+		label_score.add_theme_color_override("font_color", Color(1.0, 0.95, 0.3))
+	else:
+		label_score.text = "Puntaje: %d  |  Récord: %d" % [score_actual, SaveManager.high_score]
+		label_score.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
 
 func _exit_tree() -> void:
 	if NetworkManager.is_multiplayer_active():
