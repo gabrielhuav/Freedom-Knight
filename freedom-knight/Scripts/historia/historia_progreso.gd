@@ -14,8 +14,9 @@ const SECCION: String = "historia"
 const CAPITULOS: Dictionary = {
 	1: {"titulo": "La aldea en ruinas", "escena": "res://Scenes/Mapa/1.tscn"},
 	2: {"titulo": "Las Tierras Oscuras", "escena": "res://Scenes/Historia/capitulo_2.tscn"},
+	3: {"titulo": "Las Tierras de Fuego", "escena": "res://Scenes/Historia/capitulo_3.tscn"},
 }
-const ULTIMO_CAPITULO: int = 2
+const ULTIMO_CAPITULO: int = 3
 
 
 static func _abrir() -> ConfigFile:

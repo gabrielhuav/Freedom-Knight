@@ -45,6 +45,7 @@ const ORO_POR_ENEMIGO: Dictionary = {
 	"res://Scenes/UI/Personajes/Villanos/Vikingo/vikingo.tscn": 6,
 	"res://Scenes/UI/Personajes/Villanos/Duende/jefe_duende.tscn": 25,
 	"res://Scenes/UI/Personajes/Villanos/guardian_sombras/guardian_sombras.tscn": 50,
+	"res://Scenes/UI/Personajes/Villanos/dragon/dragon.tscn": 80,
 }
 
 ## Artículos que pueden vender las tiendas de la historia.
