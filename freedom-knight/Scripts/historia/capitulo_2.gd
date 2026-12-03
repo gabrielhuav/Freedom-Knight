@@ -7,6 +7,7 @@
 ##  Enemigos incrementales: los del capítulo 1 (soldados y
 ##  duendes) más arqueros, lanceros y vikingos, presentados uno
 ##  a uno antes de mezclarse en una emboscada.
+##  Grukk reaparece al inicio como mercader de lo que robó.
 ## ============================================================
 extends CapituloHistoria
 
@@ -17,7 +18,13 @@ const POS_DESFILADERO := Vector2(450, 0)
 const POS_GUARDIAS := Vector2(820, 0)
 const POS_GUARIDA := Vector2(1130, 0)
 const POS_GUARDIAN := Vector2(1430, 0)
+const POS_GRUKK := Vector2(-330, -190)
 const GROSOR_MURO: float = 200.0
+
+const ARTICULO_SOPA: Dictionary = {
+	"id": "sopa_grukk", "tipo": "curar", "precio": 12, "nombre": "Sopa de Grukk",
+	"descripcion": "Huele raro, pero recuperas toda tu vida ahora mismo.",
+}
 
 ## Por dónde llegan los enemigos de cada horda (siempre dentro del área).
 const ENTRADAS_REZAGADOS: Array = [
@@ -110,8 +117,22 @@ func _entrada() -> void:
 		{"quien": yo, "texto": "Así que estas son las Tierras Oscuras... Aquí no crece nada."},
 		{"quien": ALDRIC, "texto": "Mira el suelo: huellas de cadenas, y pisadas pequeñas. Los duendes de Grukk llegaron antes que nosotros."},
 	])
+	await _mercader_grukk()
 	objetivo.mostrar("Avanza por las Tierras Oscuras")
 	await llegar_a(POS_REZAGADOS, 180.0)
+
+
+## Grukk, sin corona de rey ni ejército, ahora vende lo que robó.
+func _mercader_grukk() -> void:
+	var grukk = crear_figura(ESC_JEFE_DUENDE, POS_GRUKK, true)
+	await dialogo.reproducir([
+		{"quien": GRUKK, "texto": "¡Psst! ¡Caballero azul! ¡No pegues! Grukk ya no es rey... ahora Grukk es comerciante."},
+		{"quien": ALDRIC, "texto": "¿Comerciante? Todo eso lo robaste en la aldea."},
+		{"quien": GRUKK, "texto": "Robado, encontrado... ¡detalles! Pociones, una armadura de acero, una espada muy brillante. ¡Todo por monedas!"},
+		{"quien": yo, "texto": "Más vale que funcionen, Grukk. Volveré si me hace falta algo."},
+	])
+	crear_tienda(grukk, GRUKK, "¡Precios de rey para el caballero azul! Bueno... de exrey.",
+		[ARTICULO_POCION, ARTICULO_SOPA, ARTICULO_ARMADURA_ACERO, ARTICULO_ESPADA_SOMBRAS])
 
 
 ## Enemigos conocidos: los duendes de Grukk con soldados.

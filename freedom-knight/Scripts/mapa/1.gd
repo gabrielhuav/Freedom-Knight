@@ -6,6 +6,8 @@
 ##  oscuro que desertó esa misma noche, resiste varias hordas de
 ##  duendes junto al Hermano Tomás y derrota a Grukk, su rey, que
 ##  confiesa a dónde se llevaron a los aldeanos.
+##  Tras rescatarlo, Tomás vende pociones a cambio del oro que
+##  sueltan los enemigos.
 ##
 ##  Enemigos de este mapa: soldados oscuros y duendes.
 ## ============================================================
@@ -39,8 +41,14 @@ const ENTRADAS_CAMPAMENTO: Array = [
 ## Los soldados de la aldea aguantan algo menos que en otros modos.
 var _soldado: Array = [ESC_SOLDADO, {"vida_maxima": 8}]
 
+const ARTICULO_BENDICION: Dictionary = {
+	"id": "bendicion", "tipo": "curar", "precio": 8, "nombre": "Bendición de la capilla",
+	"descripcion": "Tomás reza por ti y recuperas toda tu vida ahora mismo.",
+}
+
 var _posicion_grukk: Vector2 = POS_CAMPAMENTO
 var _grukk: Node2D
+var _tomas: Node2D
 
 
 func _ready() -> void:
@@ -106,6 +114,7 @@ func _conocer_a_aldric() -> void:
 
 func _buscar_sobrevivientes() -> void:
 	var monje = crear_monje(POS_MONJE)
+	_tomas = monje
 	var npc = crear_npc(monje, 110.0)
 	objetivo.mostrar("Busca sobrevivientes entre las casas")
 	await hablar_con(npc)
@@ -116,9 +125,24 @@ func _buscar_sobrevivientes() -> void:
 		{"quien": TOMAS, "texto": "...Entonces no sonó en vano. Ven, muchacho, una oración te pondrá en pie."},
 	])
 	curar_jugador()
+	await _tienda_de_tomas(monje)
 	await dialogo.reproducir([
 		{"quien": TOMAS, "texto": "¿Oyen esas risitas? ¡Los duendes vuelven por lo que queda de la capilla! ¡Son muchísimos!"},
 	])
+
+
+## Tomás abre su tienda: la primera vez el jugador entra para aprender a comprar.
+func _tienda_de_tomas(monje: Node2D) -> void:
+	await dialogo.reproducir([
+		{"quien": TOMAS, "texto": "Esos ladrones van soltando las monedas que robaron. Recógelas peleando: son de la aldea."},
+		{"quien": TOMAS, "texto": "Yo salvé unas pociones de la capilla. Tráeme oro y te las cambio. Bébelas en plena pelea, no esperes a estar en el suelo."},
+	])
+	crear_tienda(monje, TOMAS, "Pociones de la capilla, hijo. Que la luz te acompañe.",
+		[ARTICULO_POCION, ARTICULO_BENDICION])
+	objetivo.mostrar("Habla con Tomás para comprar provisiones")
+	objetivo.fijar_destino(monje)
+	await tienda_cerrada
+	objetivo.quitar_destino()
 
 
 ## Horda creciente: tres oleadas cada vez más grandes alrededor de la casa.
@@ -189,6 +213,9 @@ func _botin_y_revelacion() -> void:
 	await esperar_recoger(armadura)
 	objetivo.mostrar("Equípala desde la mochila cuando quieras")
 	await esperar(2.5)
+	# Tomás deja su casa (y su tienda) para despedirlos en el campamento.
+	if is_instance_valid(_tomas):
+		_tomas.queue_free()
 	var monje = crear_monje(POS_CAMPAMENTO + Vector2(220, -60))
 	await dialogo.reproducir([
 		{"quien": TOMAS, "texto": "Yo cuidaré lo que queda de la capilla. Cuando vuelvan, la campana estará sonando."},

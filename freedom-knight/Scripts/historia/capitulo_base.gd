@@ -1,8 +1,8 @@
 ## ============================================================
 ##  capitulo_base.gd — Freedom Knight (Modo Historia)
 ##  Base común de todos los capítulos: diálogos, objetivos,
-##  combates por oleadas, aliados, botín, guardado del progreso
-##  y pantallas de título y final de capítulo.
+##  combates por oleadas, aliados, botín, oro y tiendas, guardado
+##  del progreso y pantallas de título y final de capítulo.
 ##
 ##  Cada capítulo hereda de esta clase y escribe su historia en
 ##  `_iniciar_capitulo()` usando las funciones con `await`.
@@ -11,6 +11,7 @@ class_name CapituloHistoria
 extends Node2D
 
 signal enemigo_derrotado(enemigo: Node)
+signal tienda_cerrada
 
 const ESC_SOLDADO: PackedScene = preload("res://Scenes/UI/Personajes/Villanos/CaballeroMalo/caballero_malo.tscn")
 const ESC_LANCERO: PackedScene = preload("res://Scenes/UI/Personajes/Villanos/Lancero/lancero.tscn")
@@ -34,6 +35,32 @@ const GRUKK: String = "Grukk, rey de los duendes"
 const DUENDE: String = "Duende saqueador"
 const GUARDIAN: String = "Guardián de las Sombras"
 
+## Oro que suelta cada enemigo al caer (por escena). El resto da ORO_BASE.
+const ORO_BASE: int = 3
+const ORO_POR_ENEMIGO: Dictionary = {
+	"res://Scenes/UI/Personajes/Villanos/Duende/duende.tscn": 2,
+	"res://Scenes/UI/Personajes/Villanos/CaballeroMalo/caballero_malo.tscn": 3,
+	"res://Scenes/UI/Personajes/Villanos/Arquero/Arquero.tscn": 4,
+	"res://Scenes/UI/Personajes/Villanos/Lancero/lancero.tscn": 4,
+	"res://Scenes/UI/Personajes/Villanos/Vikingo/vikingo.tscn": 6,
+	"res://Scenes/UI/Personajes/Villanos/Duende/jefe_duende.tscn": 25,
+	"res://Scenes/UI/Personajes/Villanos/guardian_sombras/guardian_sombras.tscn": 50,
+}
+
+## Artículos que pueden vender las tiendas de la historia.
+const ARTICULO_POCION: Dictionary = {
+	"id": "pocion_vida", "tipo": "pocion", "precio": 15, "nombre": "Poción de vida",
+	"descripcion": "Va a tu bolsa (máx. 5). Bébela en combate con el botón de poción o la tecla Q: cura 2 corazones.",
+}
+const ARTICULO_ARMADURA_ACERO: Dictionary = {
+	"id": "armadura_acero", "tipo": "equipo", "precio": 120, "nombre": "Armadura de acero",
+	"descripcion": "+3 de defensa. Equípala desde la mochila.",
+}
+const ARTICULO_ESPADA_SOMBRAS: Dictionary = {
+	"id": "espada_sombras", "tipo": "equipo", "precio": 160, "nombre": "Espada de las sombras",
+	"descripcion": "+4 de ataque. Equípala desde la mochila.",
+}
+
 @export var numero_capitulo: int = 1
 ## z_index que reciben los personajes creados por el capítulo.
 @export var z_personajes: int = 0
@@ -45,6 +72,9 @@ var jugador: Node2D
 var dialogo: DialogoUI
 var objetivo: ObjetivoUI
 var aliado: Node2D = null
+var bolsa: BolsaHistoria
+## Evita que la misma pulsación que cierra la tienda la vuelva a abrir.
+var _tienda_cerrada_ms: int = -10000
 ## Nombre del protagonista (gamertag o "Caballero").
 var yo: String = "Caballero"
 
@@ -61,6 +91,9 @@ func _ready() -> void:
 	objetivo = ObjetivoUI.new()
 	objetivo.name = "Objetivo"
 	add_child(objetivo)
+	bolsa = BolsaHistoria.new()
+	bolsa.name = "Bolsa"
+	add_child(bolsa)
 	_reproducir_musica()
 	_preparar.call_deferred()
 
@@ -82,9 +115,12 @@ func _preparar() -> void:
 		yo = SaveManager.nombre_jugador
 	_ocultar_boton_guardar()
 
-	# Recuperar nivel y equipo de capítulos anteriores y guardar el punto de control.
-	HistoriaProgreso.aplicar_jugador(jugador, HistoriaProgreso.datos_jugador())
-	HistoriaProgreso.guardar(numero_capitulo, HistoriaProgreso.capturar_jugador(jugador))
+	# Recuperar nivel, equipo, oro y pociones de capítulos anteriores y
+	# guardar el punto de control.
+	var guardado = HistoriaProgreso.datos_jugador()
+	HistoriaProgreso.aplicar_jugador(jugador, guardado)
+	bolsa.aplicar(guardado)
+	guardar_progreso()
 
 	_registrar_personajes()
 	await mostrar_titulo()
@@ -208,7 +244,7 @@ func mostrar_titulo() -> void:
 func completar_capitulo() -> void:
 	objetivo.ocultar()
 	var siguiente = numero_capitulo + 1
-	HistoriaProgreso.guardar(siguiente, HistoriaProgreso.capturar_jugador(jugador))
+	HistoriaProgreso.guardar(siguiente, _estado_guardado())
 
 	var capa = _capa_pantalla()
 	var fondo = ColorRect.new()
@@ -260,6 +296,9 @@ func registrar_enemigo(enemigo: Node2D) -> void:
 
 func _on_enemigo_murio(_posicion, enemigo: Node) -> void:
 	enemigos_derrotados += 1
+	if is_instance_valid(enemigo):
+		var oro: int = ORO_POR_ENEMIGO.get(enemigo.scene_file_path, ORO_BASE)
+		bolsa.agregar_oro(oro, (enemigo as Node2D).global_position if enemigo is Node2D else null)
 	enemigo_derrotado.emit(enemigo)
 
 
@@ -385,6 +424,66 @@ func crear_npc(sobre: Node2D, radio: float = 95.0) -> NPCHistoria:
 	return npc
 
 
+## Figura quieta de un personaje (solo su sprite, sin su comportamiento),
+## por ejemplo un enemigo que en esta escena es vendedor.
+func crear_figura(escena: PackedScene, posicion: Vector2, mirar_izquierda: bool = false) -> Node2D:
+	var figura = Node2D.new()
+	figura.z_index = z_personajes
+	add_child(figura)
+	figura.global_position = posicion
+	var temporal = escena.instantiate()
+	var encontrados = temporal.find_children("*", "AnimatedSprite2D", true, false)
+	if not encontrados.is_empty():
+		var sprite: AnimatedSprite2D = encontrados[0]
+		sprite.owner = null
+		sprite.get_parent().remove_child(sprite)
+		figura.add_child(sprite)
+		sprite.flip_h = mirar_izquierda
+		if sprite.sprite_frames and sprite.sprite_frames.has_animation(&"idle"):
+			sprite.play(&"idle")
+	temporal.free()
+	return figura
+
+
+## Convierte a un personaje en tienda: al hablarle se abre la ventana de compra.
+## No atiende mientras haya enemigos vivos.
+func crear_tienda(sobre: Node2D, vendedor: String, saludo: String, articulos: Array, radio: float = 110.0) -> NPCHistoria:
+	var npc = NPCHistoria.new()
+	npc.radio = radio
+	npc.simbolo_aviso = "$"
+	npc.texto_indicacion = "Tienda: Enter o botón de mano"
+	sobre.add_child(npc)
+	npc.hablar.connect(_abrir_tienda.bind(vendedor, saludo, articulos))
+	return npc
+
+
+func _abrir_tienda(vendedor: String, saludo: String, articulos: Array) -> void:
+	if Time.get_ticks_msec() - _tienda_cerrada_ms < 400 or dialogo._activo:
+		return
+	if _hay_enemigos_vivos():
+		bolsa.avisar("¡Ahora no! Primero acaba con los enemigos.", Color(1, 0.7, 0.5))
+		return
+	var tienda = TiendaUI.new()
+	tienda.name = "Tienda"
+	tienda.bolsa = bolsa
+	tienda.jugador = jugador
+	tienda.vendedor = vendedor
+	tienda.saludo = saludo
+	tienda.articulos = articulos
+	tienda.compro.connect(func(_articulo): guardar_progreso())
+	tienda.cerrada.connect(func():
+		_tienda_cerrada_ms = Time.get_ticks_msec()
+		tienda_cerrada.emit())
+	add_child(tienda)
+
+
+func _hay_enemigos_vivos() -> bool:
+	for enemigo in get_tree().get_nodes_in_group("enemigos"):
+		if is_instance_valid(enemigo) and not enemigo.get("is_dead"):
+			return true
+	return false
+
+
 func soltar_botin(item_id: String, posicion: Vector2) -> Node2D:
 	var botin = Node2D.new()
 	botin.set_script(SCRIPT_BOTIN)
@@ -428,6 +527,18 @@ func esperar_recoger(botin: Node2D) -> void:
 
 func esperar(segundos: float) -> void:
 	await get_tree().create_timer(segundos, false).timeout
+
+
+## Guarda el punto de control del capítulo actual con el estado de ahora
+## (nivel, equipo, oro y pociones). Se llama al empezar y al comprar.
+func guardar_progreso() -> void:
+	HistoriaProgreso.guardar(numero_capitulo, _estado_guardado())
+
+
+func _estado_guardado() -> Dictionary:
+	var datos = HistoriaProgreso.capturar_jugador(jugador)
+	datos.merge(bolsa.capturar(), true)
+	return datos
 
 
 ## Sin cantidad, cura toda la vida.

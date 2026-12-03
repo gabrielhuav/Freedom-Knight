@@ -12,6 +12,9 @@ signal hablar
 @export var radio: float = 95.0
 ## Muestra un "!" sobre el personaje para indicar que tiene algo que decir.
 @export var tiene_aviso: bool = true
+## Símbolo que flota sobre el personaje ("!" para hablar, "$" para tienda).
+@export var simbolo_aviso: String = "!"
+@export var texto_indicacion: String = "Hablar: Enter o botón de mano"
 
 var activo: bool = true
 var _cerca: bool = false
@@ -22,7 +25,7 @@ var _indicacion: Label
 func _ready() -> void:
 	z_index = 20
 	_aviso = Label.new()
-	_aviso.text = "!"
+	_aviso.text = simbolo_aviso
 	_aviso.add_theme_font_size_override("font_size", 34)
 	_aviso.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
 	_aviso.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -36,7 +39,7 @@ func _ready() -> void:
 	rebote.tween_property(_aviso, "position:y", -115.0, 0.4).set_trans(Tween.TRANS_SINE)
 
 	_indicacion = Label.new()
-	_indicacion.text = "Hablar: Enter o botón de mano"
+	_indicacion.text = texto_indicacion
 	_indicacion.add_theme_font_size_override("font_size", 13)
 	_indicacion.add_theme_color_override("font_color", Color.WHITE)
 	_indicacion.add_theme_color_override("font_outline_color", Color.BLACK)
