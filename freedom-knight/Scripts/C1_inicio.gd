@@ -22,6 +22,7 @@ var _fondo: ColorRect
 var _texto: Label
 var _indicacion: Label
 var _opciones: VBoxContainer
+var _saltar: Button
 var _musica: AudioStreamPlayer
 var _indice: int = -1
 var _narrando: bool = false
@@ -84,6 +85,7 @@ func _construir() -> void:
 	saltar.pressed.connect(_ir_al_capitulo.bind(1))
 	saltar.name = "Saltar"
 	add_child(saltar)
+	_saltar = saltar
 
 	_opciones = VBoxContainer.new()
 	_opciones.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -188,6 +190,10 @@ func _siguiente() -> void:
 func _input(event: InputEvent) -> void:
 	if not _narrando:
 		return
+	# Los toques/clics sobre "Saltar" son para el botón, no para avanzar
+	# el texto (si no, _input se los quedaba y el botón nunca respondía).
+	if _sobre_saltar(event):
+		return
 	var avanzar = event.is_action_pressed("interact") or event.is_action_pressed("attack") \
 		or event.is_action_pressed("ui_accept") \
 		or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT) \
@@ -195,6 +201,14 @@ func _input(event: InputEvent) -> void:
 	if avanzar and Time.get_ticks_msec() - _ultimo_avance_ms > 300:
 		get_viewport().set_input_as_handled()
 		_siguiente()
+
+
+func _sobre_saltar(event: InputEvent) -> bool:
+	if not (event is InputEventMouseButton or event is InputEventScreenTouch):
+		return false
+	if not is_instance_valid(_saltar) or not _saltar.visible:
+		return false
+	return _saltar.get_global_rect().has_point(event.position)
 
 
 func _ir_al_capitulo(capitulo: int) -> void:
