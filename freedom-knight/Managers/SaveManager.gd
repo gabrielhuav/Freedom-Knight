@@ -6,14 +6,12 @@ var partida_actual: String = ""
 var escribiendo_texto: bool = false
 var dificultad_juego: int = 1 # 0 = Facil, 1 = Medio, 2 = Dificil
 var modo_juego: String = "Arcade"
-var lanceros_veteranos: bool = false
-var encuentro_inicial_lancero: bool = false
 var high_score: int = 0
 
-## Hard-mode AI applies only to solo Arcade (never during a LAN session).
+## Hard-mode AI applies only to solo difficulty 2 (never during a LAN session).
 func es_combate_veterano() -> bool:
 	var en_lan: bool = NetworkManager.peer != null and NetworkManager.is_multiplayer_active()
-	return (lanceros_veteranos or dificultad_juego >= 2) and not en_lan
+	return dificultad_juego >= 2 and not en_lan
 
 func _ready():
 	var dir = DirAccess.open("user://")
@@ -25,7 +23,6 @@ func _ready():
 	cargar_config()
 
 func guardar_datos_con_nombre(nombre_partida: String, datos: Dictionary) -> void:
-	datos["lanceros_veteranos"] = lanceros_veteranos
 	datos["modo_juego"] = modo_juego
 	datos["dificultad_juego"] = dificultad_juego
 	datos["nombre_jugador"] = nombre_jugador
@@ -114,8 +111,6 @@ func cargar_y_posicionar_datos(datos: Dictionary) -> void:
 	if datos.has("nombre_partida"):
 		partida_actual = datos["nombre_partida"]
 
-	lanceros_veteranos = datos.get("lanceros_veteranos", false) == true
-	encuentro_inicial_lancero = false
 	modo_juego = datos.get("modo_juego", "Arcade")
 	dificultad_juego = clampi(int(datos.get("dificultad_juego", 1)), 0, 2)
 	

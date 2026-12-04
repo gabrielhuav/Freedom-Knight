@@ -112,8 +112,6 @@ var _remote_players_container: Node2D = null
 #  READY
 # ─────────────────────────────────────────────────────────────
 func _ready() -> void:
-	var encuentro_inicial := SaveManager.encuentro_inicial_lancero
-	SaveManager.encuentro_inicial_lancero = false
 	es_boss_rush = (SaveManager.modo_juego == "BossRush")
 	y_sort_enabled = true
 	_calcular_limites()
@@ -158,10 +156,7 @@ func _ready() -> void:
 				n.queue_free()
 
 			await get_tree().create_timer(1.5).timeout
-			if encuentro_inicial:
-				_spawnear_un_lancero(true)
-			else:
-				_mantener_caballeros()
+			_mantener_caballeros()
 			_spawnear_gatas_iniciales()
 
 func _should_run_host_logic() -> bool:
@@ -603,14 +598,14 @@ func _mantener_lanceros() -> void:
 		_spawnear_un_lancero()
 		await get_tree().create_timer(0.5).timeout
 
-func _spawnear_un_lancero(inicial: bool = false) -> void:
+func _spawnear_un_lancero() -> void:
 	if not lancero_scene or not PlayerRegistry.any_player_alive() or jefe_activo: return
-	if not inicial and lanceros_vivos >= max_lanceros_simultaneos: return
+	if lanceros_vivos >= max_lanceros_simultaneos: return
 	var escena: PackedScene = LANCERO_VETERANO if SaveManager.es_combate_veterano() else lancero_scene
 	var nuevo = escena.instantiate()
 	nuevo.name = "Lancero_" + str(Time.get_ticks_msec()) + "_" + str(randi() % 1000)
 	add_child(nuevo, true)
-	nuevo.global_position = _pos_aleatoria_cerca_de_posicion(player.global_position, 190, 220) if inicial else _pos_aleatoria_lejos_del_player()
+	nuevo.global_position = _pos_aleatoria_lejos_del_player()
 	nuevo.add_to_group("enemigos")
 	lanceros_vivos += 1
 	_aplicar_stats_lancero(nuevo)
