@@ -156,7 +156,11 @@ func _ready() -> void:
 				n.queue_free()
 
 			await get_tree().create_timer(1.5).timeout
-			_mantener_caballeros()
+			var ya_hubo_bajas := (enemigos_derrotados + arqueros_derrotados + lanceros_derrotados + vikingos_derrotados) > 0
+			if SaveManager.es_combate_veterano() and not ya_hubo_bajas:
+				_spawnear_un_lancero(true)
+			else:
+				_mantener_caballeros()
 			_spawnear_gatas_iniciales()
 
 func _should_run_host_logic() -> bool:
@@ -598,14 +602,17 @@ func _mantener_lanceros() -> void:
 		_spawnear_un_lancero()
 		await get_tree().create_timer(0.5).timeout
 
-func _spawnear_un_lancero() -> void:
+func _spawnear_un_lancero(inicial: bool = false) -> void:
 	if not lancero_scene or not PlayerRegistry.any_player_alive() or jefe_activo: return
-	if lanceros_vivos >= max_lanceros_simultaneos: return
+	if not inicial and lanceros_vivos >= max_lanceros_simultaneos: return
 	var escena: PackedScene = LANCERO_VETERANO if SaveManager.es_combate_veterano() else lancero_scene
 	var nuevo = escena.instantiate()
 	nuevo.name = "Lancero_" + str(Time.get_ticks_msec()) + "_" + str(randi() % 1000)
 	add_child(nuevo, true)
-	nuevo.global_position = _pos_aleatoria_lejos_del_player()
+	var pos_spawn := _pos_aleatoria_lejos_del_player()
+	if inicial and is_instance_valid(player):
+		pos_spawn = _pos_aleatoria_cerca_de_posicion(player.global_position, 190, 220)
+	nuevo.global_position = pos_spawn
 	nuevo.add_to_group("enemigos")
 	lanceros_vivos += 1
 	_aplicar_stats_lancero(nuevo)
