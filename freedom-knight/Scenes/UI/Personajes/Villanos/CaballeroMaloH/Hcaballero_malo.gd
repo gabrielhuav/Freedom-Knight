@@ -34,6 +34,12 @@ func _ready():
 	
 	salud_actual = vida_maxima
 	add_to_group("aliados")
+
+	# La animación de ataque venía en bucle: `animation_finished` nunca se
+	# emitía y el aliado se quedaba congelado tras su primer golpe.
+	if sprite and sprite.sprite_frames:
+		sprite.sprite_frames.set_animation_loop("attack", false)
+		sprite.sprite_frames.set_animation_loop("death", false)
 	
 	# Efecto de aparición (Fade In)
 	modulate.a = 0.0
@@ -47,7 +53,9 @@ func _ready():
 	if not zona_deteccion.body_exited.is_connected(_on_perder):
 		zona_deteccion.body_exited.connect(_on_perder)
 		
-	rango_ataque.monitoring = false
+	# El rango queda siempre activo para saber a quién alcanza la espada;
+	# el daño solo se aplica en el momento del golpe (ver _atacar).
+	rango_ataque.monitoring = true
 	
 	# FÍSICA: El aliado está en la Capa 2 (Jugador/Aliado) y choca con el mapa (Capa 1) y enemigos (Capa 3)
 	set_collision_layer_value(1, false)
@@ -89,12 +97,15 @@ func _physics_process(delta: float):
 		
 		# Si es enemigo, nos acercamos hasta distancia_parada y atacamos
 		if es_enemigo:
-			if distancia > distancia_parada:
+			# Su cuerpo choca con el del enemigo, así que nunca llega a
+			# `distancia_parada` del centro: ataca en cuanto lo alcanza.
+			if distancia > distancia_parada and not _en_alcance(objetivo):
 				velocity = direccion * velocidad
 				sprite.play("move")
 				sprite.flip_h = direccion.x < 0
 			else:
 				velocity = Vector2.ZERO
+				sprite.flip_h = direccion.x < 0
 				if attack_timer <= 0:
 					_atacar()
 				else:
@@ -188,18 +199,26 @@ func _on_perder(body):
 	if body == objetivo:
 		objetivo = null
 
+func _en_alcance(cuerpo: Node2D) -> bool:
+	return rango_ataque.get_overlapping_bodies().has(cuerpo)
+
+
 func _atacar() -> void:
 	if esta_atacando or esta_muerto: return
 	esta_atacando = true
 	sprite.play("attack")
 	_play_sword_sound()
 	
-	await get_tree().create_timer(0.2).timeout
-	rango_ataque.monitoring = true
+	await get_tree().create_timer(0.2, false).timeout
+	if esta_muerto: return
+	# Golpea a todos los enemigos que estén dentro del rango en ese momento.
+	for cuerpo in rango_ataque.get_overlapping_bodies():
+		if cuerpo.is_in_group("enemigos") and cuerpo.has_method("recibir_dano") 				and not cuerpo.get("is_dead"):
+			cuerpo.recibir_dano(poder_ataque)
 	
-	await sprite.animation_finished
+	if sprite.is_playing() and sprite.animation == "attack":
+		await sprite.animation_finished
 	
-	rango_ataque.monitoring = false
 	esta_atacando = false
 	attack_timer = attack_cooldown
 
@@ -208,8 +227,7 @@ func _on_zona_deteccion_body_entered(body: Node2D) -> void:
 		if not objetivo or not is_instance_valid(objetivo) or not objetivo.is_in_group("enemigos"):
 			objetivo = body
 
-func _on_rango_ataque_body_entered(body: Node2D) -> void:
-	if esta_muerto: return
-	if body.is_in_group("enemigos"):
-		if body.has_method("recibir_dano"):
-			body.recibir_dano(poder_ataque)
+func _on_rango_ataque_body_entered(_body: Node2D) -> void:
+	# El daño se aplica en _atacar(); el rango está siempre activo y aplicar
+	# daño aquí golpearía a cualquiera que solo se acerque.
+	pass
