@@ -1,8 +1,10 @@
 # Freedom Knight — Story Mode: Phase 1
 
-**Status: visual design and standalone playable prototype. Integration with the main game and runtime verification remain pending.**
+**Status: design proposal with a standalone playable prototype.**
 
-[Stage 1-1](#stage-1-1--reconocimiento) · [Stage 1-2](#stage-1-2--camino-al-campamento) · [Stage 1-3](#stage-1-3--el-centro-del-campamento) · [Stage 1-4](#stage-1-4--la-ruta-de-escape) · [Temporary ending](#temporary-ending) · [Prototype](#prototype)
+> This proposal is kept as a design reference. It is not the Story Mode implemented in the game: the Story Mode in `freedom-knight/` tells a different story. The prototype runs on desktop with Godot 4.6.3; Android testing and integration with the game remain pending.
+
+[Stage 1-1](#stage-1-1--reconocimiento) · [Stage 1-2](#stage-1-2--camino-al-campamento) · [Stage 1-3](#stage-1-3--el-centro-del-campamento) · [Stage 1-4](#stage-1-4--la-ruta-de-escape) · [Temporary ending](#temporary-ending) · [Prototype](#playable-prototype-work-in-progress)
 
 ## Objective and process
 
@@ -112,8 +114,8 @@ Narrative → real-time prototype combat → results → next narrative → temp
 
 ## Playable prototype (work in progress)
 
-Open `prototype/project.godot` independently in Godot 4 and press F5. Use WASD or arrow keys to move, Space to attack, hold Shift to defend, E to interact/finish, and Escape to pause. On a touch display use the joystick and attack, defense and action buttons. The narrative uses the supplied mockups; gameplay is drawn separately using existing Freedom Knight sprite sheets and new arena layouts. Results and stars are calculated from gameplay rather than a fixed image. This source has not been executed in Godot in the delivery environment; Android testing and integration remain pending.
+Open `prototype/project.godot` independently in Godot 4.6 and press F5. Use WASD or arrow keys to move, Space to attack, hold Shift to defend, E to interact/finish, and Escape to pause. On a touch display use the joystick and attack, defense and action buttons. The narrative uses the supplied mockups; gameplay is drawn separately using existing Freedom Knight sprite sheets and new arena layouts. Results and stars are calculated from gameplay rather than a fixed image. With Godot 4.6.3 on desktop, the prototype runs the full flow with the keyboard. Touch controls on a device, Android and integration with the game have not been tested.
 
 ## Next steps
 
-Verify runtime and touch controls, refine maps and enemy animations, integrate with the original story menu and existing player/enemy scenes, add inventory, saved progress and Android testing. No updated APK is included.
+Verify touch controls and Android, and refine maps and enemy animations. If parts of this proposal are adopted, such as stars and rewards, bring them into the game's Story Mode and its existing player and enemy scenes. No updated APK is included.
