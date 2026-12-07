@@ -72,10 +72,15 @@ func _iniciar_capitulo() -> void:
 	crear_aliado(POS_INICIO_ALDRIC, true)
 	_limitar_camara()
 	await _entrada()
+	if not vigente(): return
 	await _puesto_de_ceniza()
+	if not vigente(): return
 	await _grietas()
+	if not vigente(): return
 	await _forja()
+	if not vigente(): return
 	await _dragon()
+	if not vigente(): return
 	await completar_capitulo()
 
 
@@ -175,7 +180,9 @@ func _entrada() -> void:
 		{"quien": ALDRIC, "texto": "Al otro lado del río de lava. Solo hay un puente, y el Lord tiene a su dragón vigilándolo."},
 		{"quien": ALDRIC, "texto": "Las tropas de aquí se templan en el fuego. Aguantan más golpes que las de las Tierras Oscuras."},
 	])
+	if not vigente(): return
 	await _mercader_grukk()
+	if not vigente(): return
 	objetivo.mostrar("Cruza el volcán")
 	await llegar_a(POS_PUESTO, 180.0)
 
@@ -189,6 +196,7 @@ func _mercader_grukk() -> void:
 		{"quien": GRUKK, "texto": "¡Grukk sigue a los buenos clientes! Y aquí el caballero va a necesitar muchas pociones. Muchas."},
 		{"quien": yo, "texto": "No sé si eso es un consejo o una amenaza, Grukk."},
 	])
+	if not vigente(): return
 	crear_tienda(grukk, GRUKK, "¡Pociones frescas! Bueno... tibias. Aquí todo está tibio.",
 		[ARTICULO_POCION, ARTICULO_SOPA_PICANTE, ARTICULO_ARMADURA_ACERO, ARTICULO_ESPADA_SOMBRAS])
 
@@ -199,15 +207,18 @@ func _puesto_de_ceniza() -> void:
 		{"quien": SOLDADO, "texto": "¡Intrusos en el volcán! ¡Que no lleguen al puente!"},
 		{"quien": ALDRIC, "texto": "Míralos: armaduras cubiertas de ceniza. Golpea más veces de lo que acostumbras."},
 	])
+	if not vigente(): return
 	await hordas([
 		{"tipos": [SOLDADO_CENIZA, DUENDE_CENIZA, DUENDE_CENIZA], "total": 6, "simultaneos": 4},
 		{"tipos": [SOLDADO_CENIZA, ARQUERO_CENIZA, DUENDE_CENIZA], "total": 9, "simultaneos": 5},
 	], ENTRADAS_PUESTO, "Derrota al puesto de ceniza")
+	if not vigente(): return
 	await dialogo.reproducir([
 		{"quien": yo, "texto": "¿Qué sabes del dragón, Aldric?"},
 		{"quien": ALDRIC, "texto": "Lo llaman Ascuarión. El Lord lo encontró dormido dentro del volcán y lo despertó con la misma sombra que devoró a Varek."},
 		{"quien": ALDRIC, "texto": "Escupe fuego en un círculo enorme y su mordida alcanza lejos. No te quedes quieto frente a él."},
 	])
+	if not vigente(): return
 	objetivo.mostrar("Sigue hacia el puente")
 	await llegar_a(POS_GRIETAS, 200.0)
 
@@ -217,10 +228,12 @@ func _grietas() -> void:
 	await dialogo.reproducir([
 		{"quien": ALDRIC, "texto": "¡Cuidado con las grietas! Lanceros por delante y arqueros detrás. Rompe su formación."},
 	])
+	if not vigente(): return
 	await hordas([
 		{"tipos": [LANCERO_CENIZA, ARQUERO_CENIZA], "total": 6, "simultaneos": 4},
 		{"tipos": [LANCERO_CENIZA, LANCERO_CENIZA, ARQUERO_CENIZA, SOLDADO_CENIZA, DUENDE_CENIZA], "total": 10, "simultaneos": 5},
 	], ENTRADAS_GRIETAS, "Abre paso entre las grietas")
+	if not vigente(): return
 	curar_jugador()
 	objetivo.mostrar("Avanza hacia la forja del volcán")
 	await llegar_a(POS_FORJA, 200.0)
@@ -232,17 +245,20 @@ func _forja() -> void:
 		{"quien": SOLDADO, "texto": "¡El traidor y su amigo! ¡Los mercenarios del norte se encargarán de ustedes!"},
 		{"quien": ALDRIC, "texto": "Vikingos de ceniza. Pegan el doble que los de antes. Si te quedas sin vida, bebe una poción."},
 	])
+	if not vigente(): return
 	await hordas([
 		{"tipos": [VIKINGO_CENIZA, SOLDADO_CENIZA, DUENDE_CENIZA], "total": 6, "simultaneos": 4},
 		{"tipos": [VIKINGO_CENIZA, LANCERO_CENIZA, ARQUERO_CENIZA, SOLDADO_CENIZA], "total": 9, "simultaneos": 5},
 		{"tipos": [VIKINGO_CENIZA, VIKINGO_CENIZA, LANCERO_CENIZA, ARQUERO_CENIZA, SOLDADO_CENIZA, DUENDE_CENIZA], "total": 12, "simultaneos": 6},
 	], ENTRADAS_FORJA, "Sobrevive a la emboscada de la forja")
+	if not vigente(): return
 	curar_jugador()
 	await dialogo.reproducir([
 		{"quien": "", "texto": "El suelo tiembla. Un rugido sube desde el fondo del volcán."},
 		{"quien": ALDRIC, "texto": "Ya sabe que estamos aquí. El puente está detrás de ese humo."},
 		{"quien": yo, "texto": "Entonces vamos. Los aldeanos llevan demasiado tiempo esperando."},
 	])
+	if not vigente(): return
 	objetivo.mostrar("Llega al puente del río de lava")
 	await llegar_a(POS_NIDO, 200.0)
 
@@ -256,13 +272,16 @@ func _dragon() -> void:
 		{"quien": ALDRIC, "texto": "No eres su sirviente, dragón. La sombra del Lord te controla igual que controló a Varek."},
 		{"quien": DRAGON, "texto": "¡Silencio! Nadie cruza mi puente. ¡Nadie sale de este volcán!"},
 	])
+	if not vigente(): return
 	_refuerzos_del_dragon(dragon)
 	await esperar_enemigos([dragon], "Derrota a Ascuarión")
+	if not vigente(): return
 	# Los refuerzos que sigan en pie también tienen que caer.
 	var restantes: Array = get_tree().get_nodes_in_group("enemigos").filter(
 		func(e): return is_instance_valid(e) and e != dragon and not e.get("is_dead"))
 	if not restantes.is_empty():
 		await esperar_enemigos(restantes, "Acaba con los últimos guardias")
+		if not vigente(): return
 	await dialogo.reproducir([
 		{"quien": DRAGON, "texto": "La sombra... se va... Por fin... puedo dormir otra vez..."},
 		{"quien": ALDRIC, "texto": "No era malo. Solo estaba encadenado, como los aldeanos."},
@@ -280,12 +299,14 @@ func _refuerzos_del_dragon(dragon: Node) -> void:
 			await dialogo.reproducir([
 				{"quien": DRAGON, "texto": "¡GUARDIAS! ¡Quémenlos!"},
 			])
+			if not vigente(): return
 			for i in 4:
 				var tipo: Array = [SOLDADO_CENIZA, LANCERO_CENIZA, ARQUERO_CENIZA, DUENDE_CENIZA][i]
 				var punto: Vector2 = ENTRADAS_NIDO[i]
 				crear_enemigo(tipo[0], punto, tipo[1])
 			return
-		await get_tree().physics_frame
+		await siguiente_frame()
+		if not vigente(): return
 
 
 ## En la historia el dragón dura menos que en Arcade/Boss Rush y su

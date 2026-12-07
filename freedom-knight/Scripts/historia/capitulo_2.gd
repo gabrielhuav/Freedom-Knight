@@ -56,11 +56,17 @@ func _iniciar_capitulo() -> void:
 	crear_aliado(POS_INICIO_ALDRIC, true)
 	_limitar_camara()
 	await _entrada()
+	if not vigente(): return
 	await _rezagados()
+	if not vigente(): return
 	await _patrulla()
+	if not vigente(): return
 	await _emboscada_desfiladero()
+	if not vigente(): return
 	await _guardias()
+	if not vigente(): return
 	await _guardian()
+	if not vigente(): return
 	await completar_capitulo()
 
 
@@ -117,9 +123,14 @@ func _entrada() -> void:
 		{"quien": yo, "texto": "Así que estas son las Tierras Oscuras... Aquí no crece nada."},
 		{"quien": ALDRIC, "texto": "Mira el suelo: huellas de cadenas, y pisadas pequeñas. Los duendes de Grukk llegaron antes que nosotros."},
 	])
+	if not vigente(): return
 	await _mercader_grukk()
+	if not vigente(): return
 	objetivo.mostrar("Avanza por las Tierras Oscuras")
-	await llegar_a(POS_REZAGADOS, 180.0)
+	# El caballero aparece a 180 px: con un radio de 180 el objetivo se
+	# cumplía solo y la horda empezaba antes de poder comprarle a Grukk.
+	# Con 80 tampoco se cumple desde el radio de su tienda (110 px).
+	await llegar_a(POS_REZAGADOS, 80.0)
 
 
 ## Grukk, sin corona de rey ni ejército, ahora vende lo que robó.
@@ -131,6 +142,7 @@ func _mercader_grukk() -> void:
 		{"quien": GRUKK, "texto": "Robado, encontrado... ¡detalles! Pociones, una armadura de acero, una espada muy brillante. ¡Todo por monedas!"},
 		{"quien": yo, "texto": "Más vale que funcionen, Grukk. Volveré si me hace falta algo."},
 	])
+	if not vigente(): return
 	crear_tienda(grukk, GRUKK, "¡Precios de rey para el caballero azul! Bueno... de exrey.",
 		[ARTICULO_POCION, ARTICULO_SOPA, ARTICULO_ARMADURA_ACERO, ARTICULO_ESPADA_SOMBRAS])
 
@@ -141,12 +153,14 @@ func _rezagados() -> void:
 		{"tipos": [ESC_DUENDE, ESC_DUENDE, ESC_SOLDADO], "total": 5, "simultaneos": 4},
 		{"tipos": [ESC_DUENDE, ESC_SOLDADO], "total": 7, "simultaneos": 5},
 	], ENTRADAS_REZAGADOS, "Derrota a los rezagados")
+	if not vigente(): return
 	await dialogo.reproducir([
 		{"quien": yo, "texto": "Grukk dijo que el Guardián vigila este paso. Tú lo conoces, ¿verdad?"},
 		{"quien": ALDRIC, "texto": "Se llamaba Ser Varek. Fue mi maestro de armas."},
 		{"quien": ALDRIC, "texto": "Varek juró lealtad al Lord antes que nadie, y el Lord lo premió con un poder que lo devoró por dentro."},
 		{"quien": ALDRIC, "texto": "Cuando se enfurece, su cuerpo brilla y lanza ondas de sombra. Si lo ves brillar, aléjate."},
 	])
+	if not vigente(): return
 	objetivo.mostrar("Sigue el rastro de los prisioneros")
 	await llegar_a(POS_PATRULLA, 180.0)
 
@@ -156,19 +170,24 @@ func _patrulla() -> void:
 	await dialogo.reproducir([
 		{"quien": ALDRIC, "texto": "¡Abajo! Arqueros en las rocas. Corre hacia ellos y derríbalos antes de que vuelvan a tensar el arco."},
 	])
+	if not vigente(): return
 	await hordas([
 		{"tipos": [ESC_ARQUERO, ESC_SOLDADO], "total": 4, "simultaneos": 4},
 		{"tipos": [ESC_ARQUERO, ESC_ARQUERO, ESC_DUENDE, ESC_SOLDADO], "total": 8, "simultaneos": 5},
 	], ENTRADAS_PATRULLA, "Derrota a la patrulla")
+	if not vigente(): return
 
 	var espada = soltar_botin("espada_hierro", POS_PATRULLA + Vector2(250, 0))
 	await dialogo.reproducir([
 		{"quien": ALDRIC, "texto": "El sargento llevaba una espada de hierro forjada en la fortaleza. Con ella, cada golpe hará más daño."},
 	])
+	if not vigente(): return
 	objetivo.mostrar("Recoge la espada de hierro (Enter o botón de mano)")
 	await esperar_recoger(espada)
+	if not vigente(): return
 	objetivo.mostrar("Equípala desde la mochila para pegar más fuerte")
 	await esperar(2.5)
+	if not vigente(): return
 	objetivo.mostrar("Sigue avanzando")
 	await llegar_a(POS_DESFILADERO, 200.0)
 
@@ -179,11 +198,13 @@ func _emboscada_desfiladero() -> void:
 		{"quien": ALDRIC, "texto": "Es una emboscada. ¡Lanceros! Su lanza llega más lejos que tu espada: no los dejes atacar primero."},
 		{"quien": SOLDADO, "texto": "¡Ahí está el traidor! ¡El Lord pagará el doble por su cabeza!"},
 	])
+	if not vigente(): return
 	await hordas([
 		{"tipos": [ESC_LANCERO, ESC_DUENDE, ESC_DUENDE], "total": 6, "simultaneos": 4},
 		{"tipos": [ESC_LANCERO, ESC_LANCERO, ESC_ARQUERO, ESC_SOLDADO, ESC_DUENDE], "total": 9, "simultaneos": 5},
 		{"tipos": [ESC_LANCERO, ESC_LANCERO, ESC_ARQUERO, ESC_SOLDADO, ESC_DUENDE, ESC_DUENDE], "total": 12, "simultaneos": 6},
 	], ENTRADAS_DESFILADERO, "Sobrevive a la emboscada")
+	if not vigente(): return
 	curar_jugador()
 	objetivo.mostrar("Avanza hacia la guarida del Guardián")
 	await llegar_a(POS_GUARDIAS, 200.0)
@@ -195,15 +216,18 @@ func _guardias() -> void:
 		{"quien": SOLDADO, "texto": "¡Nadie llega hasta el Guardián! ¡Que pasen los mercenarios del norte!"},
 		{"quien": ALDRIC, "texto": "Vikingos. Golpean como un martillo y aguantan mucho. Golpea y aléjate, no cambies golpe por golpe."},
 	])
+	if not vigente(): return
 	await hordas([
 		{"tipos": [ESC_VIKINGO, ESC_LANCERO], "total": 4, "simultaneos": 3},
 		{"tipos": [ESC_VIKINGO, ESC_VIKINGO, ESC_LANCERO, ESC_ARQUERO, ESC_DUENDE], "total": 8, "simultaneos": 5},
 	], ENTRADAS_GUARDIAS, "Derrota a los guardias")
+	if not vigente(): return
 	curar_jugador()
 	await dialogo.reproducir([
 		{"quien": ALDRIC, "texto": "¿Sientes ese frío? Es él. Varek... el Guardián está detrás de esas rocas."},
 		{"quien": yo, "texto": "Pase lo que pase, Aldric, no estás solo en esto."},
 	])
+	if not vigente(): return
 	objetivo.mostrar("Encuentra al Guardián de las Sombras")
 	await llegar_a(POS_GUARIDA, 180.0)
 
@@ -217,7 +241,9 @@ func _guardian() -> void:
 		{"quien": ALDRIC, "texto": "Tú me enseñaste que un caballero protege a los débiles, Varek. Solo hice lo que me enseñaste."},
 		{"quien": GUARDIAN, "texto": "Varek murió cuando aceptó el poder del Lord. Solo queda el Guardián. ¡Y el Guardián no deja pasar a nadie!"},
 	])
+	if not vigente(): return
 	await esperar_enemigos([guardian], "Derrota al Guardián de las Sombras")
+	if not vigente(): return
 	await dialogo.reproducir([
 		{"quien": GUARDIAN, "texto": "La sombra... se apaga... Aldric, perdóname. Los aldeanos están en la fortaleza del Lord, más allá del río de lava."},
 		{"quien": GUARDIAN, "texto": "Él no es solo un caballero... Tiene a un dragón... Ten cuidado... muchacho..."},

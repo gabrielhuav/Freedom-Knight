@@ -67,19 +67,26 @@ func _comprar(articulo: Dictionary) -> void:
 		_avisar(motivo, Color(1, 0.6, 0.5))
 		return
 	var precio: int = int(articulo.get("precio", 0))
-	if not bolsa.gastar(precio):
-		_avisar("No te alcanza el oro.", Color(1, 0.6, 0.5))
-		return
+	var entregado := false
+	var mensaje := ""
 	match str(articulo.get("tipo", "")):
 		"pocion":
-			bolsa.agregar_pocion()
-			_avisar("Compraste una poción. Úsala en combate con el botón de poción o la tecla Q.", Color(0.6, 1, 0.6))
+			entregado = bolsa.agregar_pocion()
+			mensaje = "Compraste una poción. Úsala en combate con el botón de poción o la tecla R."
 		"curar":
 			jugador.curar(int(jugador.get("vida_maxima")))
-			_avisar("Recuperaste toda tu vida.", Color(0.6, 1, 0.6))
+			entregado = true
+			mensaje = "Recuperaste toda tu vida."
 		"equipo":
-			jugador.agregar_equipo(str(articulo["id"]))
-			_avisar("¡Comprado! Equípalo desde la mochila.", Color(0.6, 1, 0.6))
+			entregado = jugador.agregar_equipo(str(articulo["id"]))
+			mensaje = "¡Comprado! Equípalo desde la mochila."
+	# Primero se entrega y después se cobra: si la entrega falla, no se pierde oro.
+	# `_motivo_no_disponible()` ya comprobó que alcanza el oro.
+	if not entregado:
+		_avisar("No se pudo completar la compra.", Color(1, 0.6, 0.5))
+		return
+	bolsa.gastar(precio)
+	_avisar(mensaje, Color(0.6, 1, 0.6))
 	_sonido.play()
 	compro.emit(articulo)
 	_refrescar()

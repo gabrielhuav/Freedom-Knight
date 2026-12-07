@@ -122,37 +122,75 @@ func _boton(texto: String) -> Button:
 #  CONTINUAR / NUEVA HISTORIA
 # ─────────────────────────────────────────────────────────────
 func _mostrar_opciones() -> void:
+	_vaciar_opciones()
 	get_node("Saltar").visible = false
 	_opciones.visible = true
-	var titulo = Label.new()
-	titulo.text = "MODO HISTORIA"
-	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	titulo.add_theme_font_size_override("font_size", 34)
-	titulo.add_theme_color_override("font_color", COLOR_DORADO)
-	_opciones.add_child(titulo)
+	_opciones.add_child(_titulo_opciones("MODO HISTORIA"))
 
 	var capitulo = HistoriaProgreso.capitulo_guardado()
+	var continuar: Button = null
 	if HistoriaProgreso.historia_completada():
-		var aviso = Label.new()
-		aviso.text = "¡Completaste todos los capítulos disponibles!\nLa historia continuará pronto."
-		aviso.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		aviso.add_theme_font_size_override("font_size", 17)
-		_opciones.add_child(aviso)
+		_opciones.add_child(_aviso_opciones("¡Completaste todos los capítulos disponibles!\nLa historia continuará pronto."))
 	else:
-		var continuar = _boton("Continuar: Capítulo %d — %s" % [capitulo, HistoriaProgreso.titulo_capitulo(capitulo)])
+		continuar = _boton("Continuar: Capítulo %d — %s" % [capitulo, HistoriaProgreso.titulo_capitulo(capitulo)])
 		continuar.pressed.connect(_ir_al_capitulo.bind(capitulo))
 		_opciones.add_child(continuar)
 
 	var nueva = _boton("Nueva historia")
-	nueva.pressed.connect(_nueva_historia)
+	nueva.pressed.connect(func(): _pedir_confirmacion.call_deferred())
 	_opciones.add_child(nueva)
 
 	var volver = _boton("Volver al menú")
 	volver.pressed.connect(func(): _cambiar_escena(ESCENA_MENU))
 	_opciones.add_child(volver)
 
-	# Navegación con teclado / mando.
-	_opciones.get_child(1).grab_focus.call_deferred()
+	# Navegación con teclado / mando. Con la historia completada no hay
+	# «Continuar» y se enfoca «Volver al menú».
+	(continuar if continuar else volver).grab_focus.call_deferred()
+
+
+## «Nueva historia» borra el avance guardado, así que primero se confirma.
+func _pedir_confirmacion() -> void:
+	_vaciar_opciones()
+	_opciones.add_child(_titulo_opciones("¿EMPEZAR DE NUEVO?"))
+	var texto := "Se borrará tu historia completada, con tu nivel, oro y objetos."
+	if not HistoriaProgreso.historia_completada():
+		var capitulo = HistoriaProgreso.capitulo_guardado()
+		texto = "Se borrará tu avance (Capítulo %d — %s), con tu nivel, oro y objetos." \
+			% [capitulo, HistoriaProgreso.titulo_capitulo(capitulo)]
+	_opciones.add_child(_aviso_opciones(texto))
+
+	var confirmar = _boton("Sí, empezar de nuevo")
+	confirmar.pressed.connect(_nueva_historia)
+	_opciones.add_child(confirmar)
+	var cancelar = _boton("Cancelar")
+	cancelar.pressed.connect(func(): _mostrar_opciones.call_deferred())
+	_opciones.add_child(cancelar)
+	cancelar.grab_focus.call_deferred()
+
+
+func _vaciar_opciones() -> void:
+	for hijo in _opciones.get_children():
+		_opciones.remove_child(hijo)
+		hijo.queue_free()
+
+
+func _titulo_opciones(texto: String) -> Label:
+	var titulo = Label.new()
+	titulo.text = texto
+	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	titulo.add_theme_font_size_override("font_size", 34)
+	titulo.add_theme_color_override("font_color", COLOR_DORADO)
+	return titulo
+
+
+func _aviso_opciones(texto: String) -> Label:
+	var aviso = Label.new()
+	aviso.text = texto
+	aviso.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	aviso.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	aviso.add_theme_font_size_override("font_size", 17)
+	return aviso
 
 
 func _nueva_historia() -> void:

@@ -36,8 +36,10 @@ static func historia_completada() -> bool:
 	return capitulo_guardado() > ULTIMO_CAPITULO
 
 
+## También cuenta el capítulo 1 una vez empezado: su punto de control guarda
+## al caballero. `reiniciar()` lo deja vacío hasta que el capítulo empieza.
 static func hay_progreso() -> bool:
-	return capitulo_guardado() > 1
+	return capitulo_guardado() > 1 or not datos_jugador().is_empty()
 
 
 static func datos_jugador() -> Dictionary:

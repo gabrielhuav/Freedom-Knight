@@ -60,13 +60,21 @@ func _ready() -> void:
 
 func _iniciar_capitulo() -> void:
 	await _llegada()
+	if not vigente(): return
 	await _saqueadores()
+	if not vigente(): return
 	await _conocer_a_aldric()
+	if not vigente(): return
 	await _buscar_sobrevivientes()
+	if not vigente(): return
 	await _defender_a_tomas()
+	if not vigente(): return
 	await _camino_al_campamento()
+	if not vigente(): return
 	await _rey_de_los_duendes()
+	if not vigente(): return
 	await _botin_y_revelacion()
+	if not vigente(): return
 	await completar_capitulo()
 
 
@@ -75,6 +83,7 @@ func _llegada() -> void:
 		{"quien": "", "texto": "Tras meses defendiendo la frontera, el caballero vuelve a la aldea donde creció."},
 		{"quien": yo, "texto": "No se oye la campana, ni a los niños, ni al herrero... ¿Eso es humo?"},
 	])
+	if not vigente(): return
 	objetivo.mostrar("Investiga la aldea")
 	await llegar_a(POS_ENTRADA_ALDEA, 220.0)
 
@@ -85,6 +94,7 @@ func _saqueadores() -> void:
 		{"quien": SOLDADO, "texto": "¿Y ese de la armadura azul? ¡Un caballero que llegó tarde a la fiesta! ¡A él!"},
 		{"quien": "", "texto": "Los duendes se preparan, embisten y huyen. Golpéalos mientras se preparan."},
 	])
+	if not vigente(): return
 	await hordas([
 		{"tipos": [_soldado, ESC_DUENDE], "total": 4, "simultaneos": 4},
 		{"tipos": [ESC_DUENDE, ESC_DUENDE, _soldado], "total": 6, "simultaneos": 4},
@@ -96,6 +106,7 @@ func _conocer_a_aldric() -> void:
 	var npc = crear_npc(aliado)
 	objetivo.mostrar("Habla con el caballero de armadura oscura")
 	await hablar_con(npc)
+	if not vigente(): return
 	npc.queue_free()
 	await dialogo.reproducir([
 		{"quien": ALDRIC, "texto": "...Si vienes a terminar el trabajo, hazlo rápido. No pienso defenderme."},
@@ -109,6 +120,7 @@ func _conocer_a_aldric() -> void:
 		{"quien": yo, "texto": "Si levantas la espada contra mí o contra mi gente, no habrá segunda oportunidad. Vamos, primero los sobrevivientes."},
 		{"quien": "", "texto": "Aldric se une a ti. Atacará por su cuenta a cualquier enemigo cercano."},
 	])
+	if not vigente(): return
 	activar_aliado()
 
 
@@ -118,14 +130,17 @@ func _buscar_sobrevivientes() -> void:
 	var npc = crear_npc(monje, 110.0)
 	objetivo.mostrar("Busca sobrevivientes entre las casas")
 	await hablar_con(npc)
+	if not vigente(): return
 	await dialogo.reproducir([
 		{"quien": TOMAS, "texto": "¡Atrás, criaturas! Tengo un bastón y... ¡Bendita sea la luz, eres tú!"},
 		{"quien": TOMAS, "texto": "Encadenaron a todos y se los llevaron al norte. ¡Y tú! ¡Tú eras el capitán que daba las órdenes!"},
 		{"quien": ALDRIC, "texto": "Lo era, hermano. Y vi su campana. Fue lo que me hizo bajar la espada."},
 		{"quien": TOMAS, "texto": "...Entonces no sonó en vano. Ven, muchacho, una oración te pondrá en pie."},
 	])
+	if not vigente(): return
 	curar_jugador()
 	await _tienda_de_tomas(monje)
+	if not vigente(): return
 	await dialogo.reproducir([
 		{"quien": TOMAS, "texto": "¿Oyen esas risitas? ¡Los duendes vuelven por lo que queda de la capilla! ¡Son muchísimos!"},
 	])
@@ -137,11 +152,13 @@ func _tienda_de_tomas(monje: Node2D) -> void:
 		{"quien": TOMAS, "texto": "Esos ladrones van soltando las monedas que robaron. Recógelas peleando: son de la aldea."},
 		{"quien": TOMAS, "texto": "Yo salvé unas pociones de la capilla. Tráeme oro y te las cambio. Bébelas en plena pelea, no esperes a estar en el suelo."},
 	])
+	if not vigente(): return
 	crear_tienda(monje, TOMAS, "Pociones de la capilla, hijo. Que la luz te acompañe.",
 		[ARTICULO_POCION, ARTICULO_BENDICION])
 	objetivo.mostrar("Habla con Tomás para comprar provisiones")
 	objetivo.fijar_destino(monje)
-	await tienda_cerrada
+	await esperar_tienda()
+	if not vigente(): return
 	objetivo.quitar_destino()
 
 
@@ -152,6 +169,7 @@ func _defender_a_tomas() -> void:
 		{"tipos": [ESC_DUENDE, ESC_DUENDE, _soldado], "total": 9, "simultaneos": 5},
 		{"tipos": [ESC_DUENDE, ESC_DUENDE, ESC_DUENDE, _soldado], "total": 12, "simultaneos": 6},
 	], ENTRADAS_CASA, "Protege la casa de Tomás")
+	if not vigente(): return
 	curar_jugador()
 	await dialogo.reproducir([
 		{"quien": DUENDE, "texto": "¡Retirada! ¡Retirada! ¡Hay que avisarle a Grukk!"},
@@ -164,9 +182,11 @@ func _defender_a_tomas() -> void:
 func _camino_al_campamento() -> void:
 	objetivo.mostrar("Ve al campamento de los duendes")
 	await llegar_a(POS_CAMINO, 260.0)
+	if not vigente(): return
 	await hordas([
 		{"tipos": [ESC_DUENDE, ESC_DUENDE, _soldado], "total": 7, "simultaneos": 5},
 	], ENTRADAS_CAMINO, "Sobrevive a la emboscada")
+	if not vigente(): return
 	objetivo.mostrar("Ve al campamento de los duendes")
 	await llegar_a(POS_CAMPAMENTO, 280.0)
 
@@ -177,14 +197,17 @@ func _rey_de_los_duendes() -> void:
 		{"quien": ALDRIC, "texto": "Tu corona está hecha de cucharas robadas, Grukk. ¿A dónde llevaron a los aldeanos?"},
 		{"quien": GRUKK, "texto": "¡Grukk no habla con comida! ¡Guardia real, a ellos!"},
 	])
+	if not vigente(): return
 	await hordas([
 		{"tipos": [ESC_DUENDE, ESC_DUENDE, _soldado], "total": 8, "simultaneos": 5},
 	], ENTRADAS_CAMPAMENTO, "Derrota a la guardia de Grukk")
+	if not vigente(): return
 
 	await dialogo.reproducir([
 		{"quien": GRUKK, "texto": "¡Todo lo tiene que hacer Grukk! ¡Prepárate, caballero!"},
 		{"quien": ALDRIC, "texto": "¡Cuando brille en rojo, va a embestir! ¡Apártate y golpéalo después!"},
 	])
+	if not vigente(): return
 	var grukk = crear_enemigo(ESC_JEFE_DUENDE, POS_CAMPAMENTO + Vector2(0, 250), {"vida_maxima": 34, "se_rinde": true})
 	_grukk = grukk
 	marcar_jefe(grukk, GRUKK)
@@ -192,6 +215,7 @@ func _rey_de_los_duendes() -> void:
 	# Guardar dónde cae Grukk para soltar ahí lo que robó.
 	grukk.murio.connect(func(posicion): _posicion_grukk = posicion)
 	await esperar_enemigos([grukk], "Derrota a Grukk")
+	if not vigente(): return
 	# Los duendes que queden sin su rey se dispersan.
 	for enemigo in get_tree().get_nodes_in_group("enemigos"):
 		if enemigo is Duende and enemigo.has_method("desvanecer_y_morir"):
@@ -206,13 +230,16 @@ func _botin_y_revelacion() -> void:
 		{"quien": yo, "texto": "Siempre hay una primera vez."},
 		{"quien": GRUKK, "texto": "¡Locos! ¡Tomen la armadura del cuartel, pero dejen ir a Grukk!"},
 	])
+	if not vigente(): return
 	if is_instance_valid(_grukk):
 		_grukk.huir(_posicion_grukk + Vector2(-700, 250))
 	var armadura = soltar_botin("armadura_cuero", _posicion_grukk)
 	objetivo.mostrar("Recoge la armadura (Enter o botón de mano)")
 	await esperar_recoger(armadura)
+	if not vigente(): return
 	objetivo.mostrar("Equípala desde la mochila cuando quieras")
 	await esperar(2.5)
+	if not vigente(): return
 	# Tomás deja su casa (y su tienda) para despedirlos en el campamento.
 	if is_instance_valid(_tomas):
 		_tomas.queue_free()
@@ -222,4 +249,5 @@ func _botin_y_revelacion() -> void:
 		{"quien": ALDRIC, "texto": "El paso de piedra negra está a un día de marcha. Si salimos ahora, aún podemos alcanzarlos."},
 		{"quien": yo, "texto": "Entonces no perdamos tiempo. Nadie se queda atrás."},
 	])
+	if not vigente(): return
 	monje.queue_free()

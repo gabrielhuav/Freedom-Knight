@@ -5,7 +5,9 @@
 ##  del progreso y pantallas de título y final de capítulo.
 ##
 ##  Cada capítulo hereda de esta clase y escribe su historia en
-##  `_iniciar_capitulo()` usando las funciones con `await`.
+##  `_iniciar_capitulo()` usando las funciones con `await`. Después
+##  de cada `await`, el flujo sale con `if not vigente(): return`
+##  (ver «Esperas para la historia»).
 ## ============================================================
 class_name CapituloHistoria
 extends Node2D
@@ -26,6 +28,8 @@ const SCRIPT_BOTIN: Script = preload("res://Scenes/UI/Objetos/equipo_suelo.gd")
 const SCRIPT_BARRA: Script = preload("res://Scripts/historia/barra_enemigo.gd")
 const MUSICA: AudioStream = preload("res://Sonidos/Musica/OST-1.wav")
 const ESCENA_MENU: String = "res://Scenes/UI/MainMenu.tscn"
+## La historia está equilibrada para la dificultad media de Arcade.
+const DIFICULTAD_HISTORIA: int = 1
 
 # Nombres de los personajes (también son las claves del diálogo).
 const ALDRIC: String = "Aldric"
@@ -51,7 +55,7 @@ const ORO_POR_ENEMIGO: Dictionary = {
 ## Artículos que pueden vender las tiendas de la historia.
 const ARTICULO_POCION: Dictionary = {
 	"id": "pocion_vida", "tipo": "pocion", "precio": 15, "nombre": "Poción de vida",
-	"descripcion": "Va a tu bolsa (máx. 5). Bébela en combate con el botón de poción o la tecla Q: cura 2 corazones.",
+	"descripcion": "Va a tu bolsa (máx. 5). Bébela en combate con el botón de poción o la tecla R: cura 2 corazones.",
 }
 const ARTICULO_ARMADURA_ACERO: Dictionary = {
 	"id": "armadura_acero", "tipo": "equipo", "precio": 120, "nombre": "Armadura de acero",
@@ -78,6 +82,28 @@ var bolsa: BolsaHistoria
 var _tienda_cerrada_ms: int = -10000
 ## Nombre del protagonista (gamertag o "Caballero").
 var yo: String = "Caballero"
+## Se activa al salir del árbol: menú de pausa → Salir, Game Over o
+## cambio de capítulo.
+var _saliendo: bool = false
+## Donde reaparece el caballero al perder una vida. Avanza con cada
+## objetivo cumplido (ver `fijar_reaparicion`).
+var _reaparicion: Marker2D
+## Enemigos que ya emitieron `murio` (por id), para `esperar_enemigos`.
+var _derrotados: Dictionary = {}
+## Cuántas veces se cerró una tienda, para `esperar_tienda`.
+var _tiendas_cerradas: int = 0
+
+
+func _enter_tree() -> void:
+	# Se fija antes del _ready del HUD y de los enemigos. Si no, la historia
+	# heredaba la dificultad de la última partida Arcade (en Difícil: sin
+	# guardia y con IA veterana en soldados y jefes).
+	SaveManager.modo_juego = "Historia"
+	SaveManager.dificultad_juego = DIFICULTAD_HISTORIA
+
+
+func _exit_tree() -> void:
+	_saliendo = true
 
 
 func _ready() -> void:
@@ -106,8 +132,10 @@ func _iniciar_capitulo() -> void:
 
 func _preparar() -> void:
 	# El caballero termina de inicializarse (y su HUD) dos frames después.
-	await get_tree().process_frame
-	await get_tree().process_frame
+	await siguiente_frame()
+	if not vigente(): return
+	await siguiente_frame()
+	if not vigente(): return
 	jugador = PlayerRegistry.get_local_player()
 	if not is_instance_valid(jugador):
 		push_error("[Historia] No se encontró al jugador en el capítulo %d." % numero_capitulo)
@@ -115,6 +143,8 @@ func _preparar() -> void:
 	if SaveManager.nombre_jugador != "":
 		yo = SaveManager.nombre_jugador
 	_ocultar_boton_guardar()
+	fijar_reaparicion(jugador.global_position)
+	bolsa.seguir_vidas(jugador)
 
 	# Recuperar nivel, equipo, oro y pociones de capítulos anteriores y
 	# guardar el punto de control.
@@ -125,6 +155,7 @@ func _preparar() -> void:
 
 	_registrar_personajes()
 	await mostrar_titulo()
+	if not vigente(): return
 	_iniciar_capitulo()
 
 
@@ -158,6 +189,8 @@ func _reproducir_musica() -> void:
 	reproductor.stream = MUSICA
 	reproductor.volume_db = -10.0
 	reproductor.autoplay = true
+	# Sigue sonando durante los diálogos, la tienda y los títulos, que pausan el juego.
+	reproductor.process_mode = Node.PROCESS_MODE_ALWAYS
 	reproductor.finished.connect(reproductor.play)
 	add_child(reproductor)
 
@@ -231,21 +264,27 @@ func mostrar_titulo() -> void:
 	caja.add_child(_etiqueta(HistoriaProgreso.titulo_capitulo(numero_capitulo), 46, Color.WHITE))
 
 	get_tree().paused = true
+	dialogo.bloquear_pausa = true
 	fondo.modulate.a = 0.0
 	var t = capa.create_tween()
 	t.tween_property(fondo, "modulate:a", 1.0, 0.6)
 	t.tween_interval(2.0)
 	t.tween_property(fondo, "modulate:a", 0.0, 0.6)
-	await t.finished
+	await esperar_tween(t)
+	if not vigente(): return
 	capa.queue_free()
+	dialogo.bloquear_pausa = false
 	get_tree().paused = false
 
 
 ## Guarda el avance y pasa al siguiente capítulo (o al final por ahora).
 func completar_capitulo() -> void:
+	if not vigente():
+		return
 	objetivo.ocultar()
 	var siguiente = numero_capitulo + 1
-	HistoriaProgreso.guardar(siguiente, _estado_guardado())
+	if _puede_guardar():
+		HistoriaProgreso.guardar(siguiente, _estado_guardado())
 
 	var capa = _capa_pantalla()
 	var fondo = ColorRect.new()
@@ -264,11 +303,13 @@ func completar_capitulo() -> void:
 		caja.add_child(_etiqueta("\nLa historia continuará...", 28, Color(0.8, 0.8, 0.95)))
 
 	get_tree().paused = true
+	dialogo.bloquear_pausa = true
 	fondo.modulate.a = 0.0
 	var t = capa.create_tween()
 	t.tween_property(fondo, "modulate:a", 1.0, 1.0)
 	t.tween_interval(3.0)
-	await t.finished
+	await esperar_tween(t)
+	if not vigente(): return
 	get_tree().paused = false
 	get_tree().change_scene_to_file(escena_siguiente if escena_siguiente != "" else ESCENA_MENU)
 
@@ -298,6 +339,7 @@ func registrar_enemigo(enemigo: Node2D) -> void:
 func _on_enemigo_murio(_posicion, enemigo: Node) -> void:
 	enemigos_derrotados += 1
 	if is_instance_valid(enemigo):
+		_derrotados[enemigo.get_instance_id()] = true
 		var oro: int = ORO_POR_ENEMIGO.get(enemigo.scene_file_path, ORO_BASE)
 		bolsa.agregar_oro(oro, (enemigo as Node2D).global_position if enemigo is Node2D else null)
 	enemigo_derrotado.emit(enemigo)
@@ -314,16 +356,26 @@ func combate(oleada: Array, texto: String) -> void:
 	await esperar_enemigos(grupo, texto)
 
 
+## Espera a que caigan los enemigos de `grupo`. Cuenta su señal `murio`
+## (un jefe que se rinde la emite sin desaparecer).
 func esperar_enemigos(grupo: Array, texto: String) -> void:
-	var total = grupo.size()
-	var caidos = 0
+	var ids: Array = []
+	for enemigo in grupo:
+		ids.append(enemigo.get_instance_id())
+	var total := ids.size()
+	var caidos := 0
 	objetivo.mostrar("%s (0/%d)" % [texto, total])
 	while caidos < total:
-		var enemigo = await enemigo_derrotado
-		if enemigo in grupo:
-			caidos += 1
+		await siguiente_frame()
+		if not vigente(): return
+		var ahora := 0
+		for id in ids:
+			if _derrotados.has(id):
+				ahora += 1
+		if ahora != caidos:
+			caidos = ahora
 			objetivo.actualizar("%s (%d/%d)" % [texto, caidos, total])
-	await get_tree().create_timer(0.8, false).timeout
+	await esperar(0.8)
 
 
 ## Horda: van llegando enemigos desde `puntos` (nunca más de `simultaneos`
@@ -331,7 +383,8 @@ func esperar_enemigos(grupo: Array, texto: String) -> void:
 ## más peso a un enemigo; cada elemento es una escena o [escena, ajustes].
 func horda(tipos: Array, total: int, simultaneos: int, puntos: Array, texto: String) -> void:
 	await _horda(tipos, total, simultaneos, puntos, texto)
-	await get_tree().create_timer(0.8, false).timeout
+	if not vigente(): return
+	await esperar(0.8)
 
 
 ## Hordas crecientes: varias oleadas seguidas, cada una con más enemigos.
@@ -343,11 +396,13 @@ func hordas(oleadas: Array, puntos: Array, texto: String) -> void:
 		var oleada: Dictionary = oleadas[i]
 		var titulo = texto if oleadas.size() == 1 else "%s — oleada %d/%d" % [texto, i + 1, oleadas.size()]
 		await _horda(oleada["tipos"], oleada["total"], oleada.get("simultaneos", 4), puntos, titulo)
+		if not vigente(): return
 		if i < oleadas.size() - 1:
 			curar_jugador(2)
 			objetivo.mostrar("¡Prepárate, viene otra oleada!")
 			await esperar(2.0)
-	await get_tree().create_timer(0.8, false).timeout
+			if not vigente(): return
+	await esperar(0.8)
 
 
 func _horda(tipos: Array, total: int, simultaneos: int, puntos: Array, texto: String) -> void:
@@ -357,12 +412,18 @@ func _horda(tipos: Array, total: int, simultaneos: int, puntos: Array, texto: St
 	var espera_aparicion := 0.0
 	objetivo.mostrar("%s (0/%d)" % [texto, total])
 	while caidos < total:
+		# `process_frame` llega aunque el juego esté en pausa: con el menú,
+		# un diálogo o la mochila abiertos no aparecen enemigos nuevos.
+		if get_tree().paused:
+			await siguiente_frame()
+			if not vigente(): return
+			continue
 		for enemigo in vivos.duplicate():
 			if not is_instance_valid(enemigo) or enemigo.get("is_dead"):
 				vivos.erase(enemigo)
 				caidos += 1
 				objetivo.actualizar("%s (%d/%d)" % [texto, caidos, total])
-		espera_aparicion -= get_physics_process_delta_time()
+		espera_aparicion -= get_process_delta_time()
 		if creados < total and vivos.size() < simultaneos and espera_aparicion <= 0.0:
 			var tipo = tipos.pick_random()
 			var escena: PackedScene = tipo[0] if tipo is Array else tipo
@@ -371,7 +432,8 @@ func _horda(tipos: Array, total: int, simultaneos: int, puntos: Array, texto: St
 			vivos.append(crear_enemigo(escena, punto, ajustes))
 			creados += 1
 			espera_aparicion = 0.45
-		await get_tree().physics_frame
+		await siguiente_frame()
+		if not vigente(): return
 
 
 ## Pone nombre y barra de vida a un enemigo importante.
@@ -474,6 +536,7 @@ func _abrir_tienda(vendedor: String, saludo: String, articulos: Array) -> void:
 	tienda.compro.connect(func(_articulo): guardar_progreso())
 	tienda.cerrada.connect(func():
 		_tienda_cerrada_ms = Time.get_ticks_msec()
+		_tiendas_cerradas += 1
 		tienda_cerrada.emit())
 	add_child(tienda)
 
@@ -498,6 +561,25 @@ func soltar_botin(item_id: String, posicion: Vector2) -> Node2D:
 # ─────────────────────────────────────────────────────────────
 #  ESPERAS PARA LA HISTORIA
 # ─────────────────────────────────────────────────────────────
+## Reglas de los flujos (las esperas de esta sección ya las cumplen):
+##  - Esperar solo `process_frame`, con `siguiente_frame()` o con estas
+##    funciones. Al salir por el menú de pausa o tras el Game Over, Godot lo
+##    emite después de quitar el capítulo del árbol y antes de liberarlo,
+##    así que cada espera alcanza a terminar. Una corrutina que siguiera
+##    esperando un temporizador, un tween o una señal cuando se libera la
+##    escena se quedaría en memoria, con lo que usa, hasta cerrar el juego.
+##  - Después de cada `await`, salir con `if not vigente(): return`. Si el
+##    flujo siguiera fuera del árbol, cada paso fallaría y saltaría al
+##    siguiente, hasta guardar y cambiar de capítulo.
+func siguiente_frame() -> void:
+	await get_tree().process_frame
+
+
+## `true` mientras el capítulo sigue en pantalla.
+func vigente() -> bool:
+	return not _saliendo and is_inside_tree()
+
+
 func jugador_vivo() -> bool:
 	return is_instance_valid(jugador) and not jugador.get("is_dead")
 
@@ -506,34 +588,100 @@ func jugador_vivo() -> bool:
 func llegar_a(posicion: Vector2, radio: float = 160.0) -> void:
 	objetivo.fijar_destino(posicion)
 	while not (jugador_vivo() and jugador.global_position.distance_to(posicion) <= radio):
-		await get_tree().physics_frame
+		await siguiente_frame()
+		if not vigente(): return
 	objetivo.quitar_destino()
+	_avanzar_reaparicion()
 
 
 ## Espera a que el jugador hable con un NPC.
 func hablar_con(npc: NPCHistoria) -> void:
 	objetivo.fijar_destino(npc)
-	await npc.hablar
+	var hablo := [false]
+	npc.hablar.connect(func(): hablo[0] = true, CONNECT_ONE_SHOT)
+	while not hablo[0]:
+		await siguiente_frame()
+		if not vigente(): return
 	npc.desactivar()
 	objetivo.quitar_destino()
+	_avanzar_reaparicion()
 
 
 ## Espera a que el jugador recoja un objeto del suelo.
 func esperar_recoger(botin: Node2D) -> void:
 	objetivo.fijar_destino(botin)
 	while is_instance_valid(botin) and not botin.is_queued_for_deletion():
-		await get_tree().physics_frame
+		await siguiente_frame()
+		if not vigente(): return
 	objetivo.quitar_destino()
+	_avanzar_reaparicion()
 
 
+## Espera a que el jugador cierre la próxima tienda que abra.
+func esperar_tienda() -> void:
+	var cerradas := _tiendas_cerradas
+	while _tiendas_cerradas == cerradas:
+		await siguiente_frame()
+		if not vigente(): return
+
+
+## Espera `segundos` de juego: no cuentan mientras el juego está en pausa.
 func esperar(segundos: float) -> void:
-	await get_tree().create_timer(segundos, false).timeout
+	var restante := segundos
+	while restante > 0.0:
+		await siguiente_frame()
+		if not vigente(): return
+		if not get_tree().paused:
+			restante -= get_process_delta_time()
 
 
+## Espera a que termine una animación de las pantallas del capítulo.
+func esperar_tween(t: Tween) -> void:
+	while t.is_valid() and t.is_running():
+		await siguiente_frame()
+		if not vigente(): return
+
+
+# ─────────────────────────────────────────────────────────────
+#  REAPARICIÓN
+# ─────────────────────────────────────────────────────────────
+## Mueve el punto donde reaparece el caballero al perder una vida.
+func fijar_reaparicion(posicion: Vector2) -> void:
+	if not is_instance_valid(_reaparicion):
+		_reaparicion = Marker2D.new()
+		_reaparicion.name = "PuntoReaparicion"
+		add_child(_reaparicion)
+	_reaparicion.global_position = posicion
+
+
+## Al cumplir un objetivo, el caballero está en un lugar al que se puede
+## llegar: desde ahí reaparecerá.
+func _avanzar_reaparicion() -> void:
+	if jugador_vivo():
+		fijar_reaparicion(jugador.global_position)
+
+
+## El caballero lo llama al reaparecer (`caballero.gd`, igual que en Arcade).
+## Sin este método reaparecía donde cayó, en plena horda.
+func get_current_spawn_shape() -> Node2D:
+	return _reaparicion
+
+
+# ─────────────────────────────────────────────────────────────
+#  GUARDADO
+# ─────────────────────────────────────────────────────────────
 ## Guarda el punto de control del capítulo actual con el estado de ahora
 ## (nivel, equipo, oro y pociones). Se llama al empezar y al comprar.
 func guardar_progreso() -> void:
-	HistoriaProgreso.guardar(numero_capitulo, _estado_guardado())
+	if _puede_guardar():
+		HistoriaProgreso.guardar(numero_capitulo, _estado_guardado())
+
+
+## Fuera del árbol no se guarda nada. Un capítulo anterior al guardado
+## tampoco guarda, para no borrar el avance de la historia.
+func _puede_guardar() -> bool:
+	return vigente() and is_instance_valid(jugador) \
+		and numero_capitulo >= HistoriaProgreso.capitulo_guardado()
 
 
 func _estado_guardado() -> Dictionary:

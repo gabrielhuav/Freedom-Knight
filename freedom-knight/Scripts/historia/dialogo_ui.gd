@@ -13,10 +13,15 @@
 class_name DialogoUI
 extends CanvasLayer
 
+## Se emite al cerrar cada diálogo, con el juego ya reanudado.
 signal terminado
 
 const VELOCIDAD_LETRAS: float = 45.0 # letras por segundo
 const PAUSA_ANTI_REBOTE_MS: int = 180
+
+## Con el diálogo abierto, o con esto activo (títulos del capítulo), la
+## acción `menu` (Esc, Retroceso, Q, Start) no abre la pausa.
+var bloquear_pausa: bool = false
 
 var _personajes: Dictionary = {} # nombre -> {"color": Color, "retrato": Texture2D}
 var _lineas: Array = []
@@ -27,6 +32,8 @@ var _letras: float = 0.0
 var _inicio_linea_ms: int = 0
 var _estado_pausa_previo: bool = false
 var _ocultos: Array = []
+var _abiertos: int = 0 # diálogos empezados
+var _cerrados: int = 0 # diálogos cerrados, con el juego ya reanudado
 
 var _raiz: Control
 var _panel: PanelContainer
@@ -49,11 +56,19 @@ func registrar_personaje(nombre: String, color: Color, retrato: Texture2D = null
 
 
 
+## Muestra las líneas y espera a que el jugador las lea. Si el diálogo sale
+## del árbol (se cerró el capítulo), termina sin seguir esperando: quien lo
+## llama debe comprobarlo (en los capítulos, con `vigente()`).
+## Igual que los flujos de `CapituloHistoria`, solo espera `process_frame`.
 func reproducir(lineas: Array) -> void:
 	if lineas.is_empty():
 		return
-	if _activo:
-		await terminado
+	# Si ya hay un diálogo en pantalla, espera su turno.
+	while _abiertos > _cerrados:
+		await get_tree().process_frame
+		if not is_inside_tree(): return
+	_abiertos += 1
+	var turno := _abiertos
 	_lineas = lineas
 	_indice = 0
 	_activo = true
@@ -64,7 +79,9 @@ func reproducir(lineas: Array) -> void:
 	_raiz.modulate.a = 0.0
 	create_tween().tween_property(_raiz, "modulate:a", 1.0, 0.15)
 	_mostrar_linea()
-	await terminado
+	while _cerrados < turno:
+		await get_tree().process_frame
+		if not is_inside_tree(): return
 
 
 # ─────────────────────────────────────────────────────────────
@@ -219,11 +236,22 @@ func _cerrar() -> void:
 	_ocultar_hud(false)
 	# Reanudar en el siguiente frame para que la misma tecla no ataque.
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 	get_tree().paused = _estado_pausa_previo
+	_cerrados += 1
 	terminado.emit()
 
 
 func _input(event: InputEvent) -> void:
+	if not (_activo or bloquear_pausa):
+		return
+	# Este nodo se agrega después del HUD, así que recibe `_input` antes.
+	# Si la pausa se abriera aquí, quedaría en una capa oculta y, al cerrar
+	# el diálogo, el juego seguiría con el héroe congelado por el menú.
+	if event.is_action_pressed("menu"):
+		get_viewport().set_input_as_handled()
+		return
 	if not _activo:
 		return
 	var avanzar := false

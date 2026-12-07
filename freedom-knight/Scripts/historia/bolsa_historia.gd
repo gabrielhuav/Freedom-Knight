@@ -2,8 +2,9 @@
 ##  bolsa_historia.gd — Freedom Knight (Modo Historia)
 ##  Oro y pociones del caballero durante la historia.
 ##  - Los enemigos sueltan oro al caer (lo reparte el capítulo).
-##  - Muestra el oro bajo los corazones y un botón de poción
-##    (también tecla Q) para curarse en pleno combate.
+##  - Muestra el oro y las vidas bajo los corazones, y un botón de
+##    poción (también la acción `potion`: R o Y en el mando) para
+##    curarse en pleno combate.
 ##  - Se guarda con el progreso de la historia.
 ## ============================================================
 class_name BolsaHistoria
@@ -29,6 +30,7 @@ var _fila_oro: HBoxContainer
 var _texto_oro: Label
 var _boton_pocion: TouchScreenButton
 var _texto_pociones: Label
+var _texto_vidas: Label
 var _sonido: AudioStreamPlayer
 
 
@@ -116,6 +118,21 @@ func aplicar(datos: Dictionary) -> void:
 	_refrescar()
 
 
+## Muestra las vidas del caballero, igual que el contador de Arcade.
+## Cada capítulo empieza con las vidas completas.
+func seguir_vidas(jugador: Node) -> void:
+	if not is_instance_valid(jugador) or not jugador.has_signal("vidas_actualizadas"):
+		return
+	if not jugador.vidas_actualizadas.is_connected(_mostrar_vidas):
+		jugador.vidas_actualizadas.connect(_mostrar_vidas)
+	_mostrar_vidas(int(jugador.get("vidas_actuales")), int(jugador.get("vidas_maximas")))
+
+
+func _mostrar_vidas(actuales: int, maximas: int) -> void:
+	if _texto_vidas:
+		_texto_vidas.text = "Vidas restantes: %d / %d" % [actuales, maximas]
+
+
 # ─────────────────────────────────────────────────────────────
 #  INTERFAZ
 # ─────────────────────────────────────────────────────────────
@@ -127,7 +144,8 @@ func _process(_delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if get_tree().paused or SaveManager.escribiendo_texto:
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Q:
+	# Acción propia: Q pertenece a `menu` y abría la pausa en vez de curar.
+	if event.is_action_pressed("potion"):
 		usar_pocion()
 		get_viewport().set_input_as_handled()
 
@@ -165,6 +183,18 @@ func _construir() -> void:
 	_texto_oro = _etiqueta(22, COLOR_ORO)
 	_fila_oro.add_child(_texto_oro)
 
+	# Vidas: debajo del oro, con el mismo estilo que el contador de Arcade.
+	_texto_vidas = _etiqueta(20, Color(1.0, 0.9, 0.5))
+	_texto_vidas.name = "VidasRestantes"
+	_texto_vidas.anchor_left = 1.0
+	_texto_vidas.anchor_right = 1.0
+	_texto_vidas.offset_left = -300
+	_texto_vidas.offset_right = -24
+	_texto_vidas.offset_top = 122
+	_texto_vidas.offset_bottom = 150
+	_texto_vidas.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_raiz.add_child(_texto_vidas)
+
 	# Botón de poción: TouchScreenButton (como los demás botones del HUD)
 	# para que funcione aunque el otro dedo esté en el joystick.
 	var esquina = Control.new()
@@ -200,7 +230,7 @@ func _construir() -> void:
 	_texto_pociones.position = fondo.position + Vector2(TAM_BOTON - 30, TAM_BOTON - 30)
 	esquina.add_child(_texto_pociones)
 	var tecla = _etiqueta(13, Color(0.9, 0.9, 0.9))
-	tecla.text = "Poción [Q]"
+	tecla.text = "Poción [R]"
 	tecla.position = fondo.position + Vector2(10, TAM_BOTON + 2)
 	esquina.add_child(tecla)
 
