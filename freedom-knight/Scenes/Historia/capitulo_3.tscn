@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/historia/capitulo_3.gd" id="1_cap3"]
+[ext_resource type="PackedScene" uid="uid://c075f82rkfe3a" path="res://Scenes/UI/Escenas/mapa_4.tscn" id="2_mapa"]
+[ext_resource type="PackedScene" uid="uid://wdapvdeahtr8" path="res://Scenes/UI/Personajes/Heroe/caballero.tscn" id="3_caballero"]
+[ext_resource type="PackedScene" uid="uid://bva81yxej6n30" path="res://Scenes/UI/Botones.tscn" id="4_botones"]
+
+[node name="Capitulo3" type="Node2D"]
+script = ExtResource("1_cap3")
+
+[node name="Mapa" parent="." instance=ExtResource("2_mapa")]
+
+[node name="Caballero" parent="." groups=["Jugador"] instance=ExtResource("3_caballero")]
+position = Vector2(-680, -280)
+
+[node name="Botones" parent="." instance=ExtResource("4_botones")]

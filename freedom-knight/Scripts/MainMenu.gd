@@ -234,6 +234,12 @@ func _mostrar_menu_configuracion() -> void:
 	add_child(overlay)
 	input.grab_focus()
 
+## Arcade guarda desde escenario_pruebas (modo "Pruebas"). Cualquier otra
+## escena es del modo Historia anterior.
+func _es_historia_antigua(partida: Dictionary) -> bool:
+	return not "pruebas" in String(partida.get("escena", "")).to_lower()
+
+
 func _mostrar_menu_partidas() -> void:
 	mostrando_partidas = true
 	var partidas = SaveManager.obtener_lista_partidas()
@@ -296,8 +302,21 @@ func _mostrar_menu_partidas() -> void:
 		
 		var modo = partida.get("modo", "Historia")
 		var texto = "[%s] %s - %s" % [modo.to_upper(), partida.get("nombre_partida", "Auto"), partida.get("fecha", "")]
+		# Las partidas del modo Historia anterior abren Mapa/1.tscn, que ahora es
+		# el capítulo 1 y guarda su avance aparte (user://historia.cfg). Cargarlas
+		# borraba ese avance: se pueden borrar, pero ya no cargar.
+		if _es_historia_antigua(partida):
+			texto = "[HISTORIA ANTERIOR] %s - %s" % [partida.get("nombre_partida", "Auto"), partida.get("fecha", "")]
+			btn.disabled = true
+			btn.tooltip_text = "El modo Historia ahora guarda su avance solo. Entra desde Modo Historia."
+			btn.add_theme_stylebox_override("disabled", _crear_estilo_boton(Color(1, 1, 1, 0.02)))
+			btn.add_theme_color_override("font_disabled_color", Color(0.6, 0.6, 0.6))
 		btn.text = texto
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		# Un nombre largo se recorta con "…": si no, la fila no cabe en el panel
+		# y el botón de borrar queda fuera de la vista.
+		btn.clip_text = true
+		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
 		
 		btn.pressed.connect(func():
