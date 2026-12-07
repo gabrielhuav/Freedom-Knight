@@ -1,20 +1,13 @@
 ## ============================================================
 ##  Arquero.gd  — Freedom Knight
 ##  IA del arquero enemigo.
-##  En solitario: funciona exactamente igual que antes.
-##  En multijugador:
-##    - HOST: ejecuta IA, dispara flechas, aplica daño, muere.
-##    - CLIENTE: NO ejecuta nada. Recibe posición via red.
-##  Usa PlayerRegistry para encontrar al jugador más cercano
-##  (funciona automáticamente con múltiples jugadores).
+##  En solitario: funciona exactamente igual que antes en Normal,
+##  y en Difícil repliega distancia (kiting) lanzando ráfagas dobles.
 ## ============================================================
 extends CharacterBody2D
 
 signal murio(posicion_muerte)
 
-# ─────────────────────────────────────────────────────────────
-#  EXPORTS
-# ─────────────────────────────────────────────────────────────
 @export_group("Configuración IA")
 @export var speed          : float = 100.0
 @export var stop_distance  : float = 500.0
@@ -25,20 +18,18 @@ signal murio(posicion_muerte)
 @export var poder_ataque : int = 1
 var salud_actual         : int
 
-# ─────────────────────────────────────────────────────────────
-#  NODOS
-# ─────────────────────────────────────────────────────────────
 @onready var sprite       : AnimatedSprite2D = $AnimatedSprite
 @onready var rango_ataque : Area2D           = $RangoAtaque
 
-# ─────────────────────────────────────────────────────────────
-#  ESTADO
-# ─────────────────────────────────────────────────────────────
 var player       : Node2D = null
 var is_attacking : bool   = false
 var is_dead      : bool   = false
 var is_spawning  : bool   = true
 var attack_timer : float  = 0.0
+
+var _es_veterano : bool   = false
+var _strafe_sign : float  = 1.0
+var _strafe_timer: float  = 0.0
 
 # Sincronización de red (para clientes)
 var net_position : Vector2 = Vector2.ZERO
@@ -50,9 +41,6 @@ var flecha_scene  = preload("res://Scenes/UI/Personajes/Villanos/Arquero/Flecha.
 var sound_disparo = preload("res://Sonidos/Efectos/ArcoFlechaDisparada.mp3")
 var _sfx_player   : AudioStreamPlayer2D
 
-# ─────────────────────────────────────────────────────────────
-#  LIFECYCLE
-# ─────────────────────────────────────────────────────────────
 func _ready() -> void:
 	_sfx_player = AudioStreamPlayer2D.new()
 	_sfx_player.stream = sound_disparo
@@ -61,12 +49,17 @@ func _ready() -> void:
 	add_to_group("enemigos")
 	salud_actual = vida_maxima
 	y_sort_enabled = true
-	
+	_es_veterano = SaveManager.es_combate_veterano()
+	_strafe_sign = -1.0 if randf() < 0.5 else 1.0
+
+	if _es_veterano:
+		attack_cooldown = 1.55
+
 	# Efecto de aparición (Fade In)
 	modulate.a = 0.0
 	var tween = create_tween()
 	tween.tween_property(self, "modulate:a", 1.0, 0.4)
-	
+
 	if sprite:
 		sprite.sprite_frames.set_animation_loop("attack", false)
 		sprite.sprite_frames.set_animation_loop("death", false)
@@ -102,15 +95,19 @@ func _ready() -> void:
 func _is_client_only() -> bool:
 	return NetworkManager.is_multiplayer_active() and not NetworkManager.is_server()
 
-# ─────────────────────────────────────────────────────────────
-#  SPAWN ANIMATION
-# ─────────────────────────────────────────────────────────────
+func _exit_tree() -> void:
+	if is_instance_valid(_sfx_player):
+		_sfx_player.stop()
+		_sfx_player.stream = null
+
 func _ejecutar_spawn_magico() -> void:
 	is_spawning = true
 	if sprite:
 		sprite.play("death")
 		var duracion = sprite.sprite_frames.get_frame_count("death") / sprite.sprite_frames.get_animation_speed("death")
 		await get_tree().create_timer(duracion * 0.5).timeout
+		if is_dead or not is_inside_tree():
+			return
 		sprite.play("idle")
 		sprite.modulate.a = 0.0
 		var tween = create_tween()
@@ -118,19 +115,20 @@ func _ejecutar_spawn_magico() -> void:
 		await tween.finished
 	is_spawning = false
 
-# ─────────────────────────────────────────────────────────────
-#  AI PHYSICS (solo host/solitario)
-# ─────────────────────────────────────────────────────────────
 func _physics_process(delta: float) -> void:
 	if is_dead: return
 
 	if not is_spawning:
-		# Buscar el jugador VIVO más cercano usando PlayerRegistry
 		player = _obtener_jugador_mas_cercano()
 		if not is_instance_valid(player): return
 
 		if attack_timer > 0:
 			attack_timer -= delta
+
+		_strafe_timer += delta
+		if _strafe_timer >= 2.2:
+			_strafe_timer = 0.0
+			_strafe_sign = -_strafe_sign
 
 		var distance  = global_position.distance_to(player.global_position)
 		var direction = global_position.direction_to(player.global_position)
@@ -138,13 +136,27 @@ func _physics_process(delta: float) -> void:
 		if is_attacking:
 			velocity = Vector2.ZERO
 		elif distance > stop_distance:
-			velocity = direction * speed
+			velocity = direction * (speed * 1.15 if _es_veterano else speed)
 			_update_visuals(direction, "move")
-		else:
-			velocity = Vector2.ZERO
-			if attack_timer <= 0:
+		elif _es_veterano and distance < 225.0:
+			# En Difícil: si el jugador se acerca, dispara si está listo o se repliega en diagonal
+			if attack_timer <= 0.0:
+				velocity = Vector2.ZERO
 				_atacar()
 			else:
+				var dir_huida := (-direction + direction.orthogonal() * _strafe_sign * 0.5).normalized()
+				velocity = dir_huida * (speed * 1.28)
+				_update_visuals(dir_huida, "move")
+		else:
+			if attack_timer <= 0:
+				velocity = Vector2.ZERO
+				_atacar()
+			elif _es_veterano:
+				# Paso lateral ligero para no ser un blanco estático
+				velocity = direction.orthogonal() * _strafe_sign * (speed * 0.55)
+				_update_visuals(direction, "move")
+			else:
+				velocity = Vector2.ZERO
 				_update_visuals(direction, "idle")
 
 		move_and_slide()
@@ -158,9 +170,6 @@ func _physics_process(delta: float) -> void:
 			flip = sprite.flip_h
 		_rpc_sync_enemy.rpc(global_position, anim, flip, salud_actual, is_dead)
 
-# ─────────────────────────────────────────────────────────────
-#  COMBAT
-# ─────────────────────────────────────────────────────────────
 func _update_visuals(dir: Vector2, anim: String) -> void:
 	if is_attacking: return
 	sprite.play(anim)
@@ -173,13 +182,23 @@ func _atacar() -> void:
 	sprite.play("attack")
 	var dir_ataque = global_position.direction_to(player.global_position)
 	sprite.flip_h = dir_ataque.x < 0
-	_disparar_flecha_perseguidora()
-	await sprite.animation_finished
-	is_attacking  = false
-	attack_timer  = attack_cooldown
 
-func _disparar_flecha_perseguidora() -> void:
-	# Solo el host dispara flechas — en solitario siempre ejecuta
+	if _es_veterano and is_instance_valid(sprite):
+		# Breve destello ámbar al tensar el arco para la salva doble
+		var destello := create_tween()
+		sprite.modulate = Color(1.32, 1.12, 0.72)
+		destello.tween_property(sprite, "modulate", Color.WHITE, 0.24)
+		_disparar_rafaga_veterana()
+	else:
+		_disparar_flecha_perseguidora()
+
+	await sprite.animation_finished
+	if is_dead or not is_inside_tree():
+		return
+	is_attacking = false
+	attack_timer = attack_cooldown
+
+func _disparar_flecha_perseguidora(angulo_extra: float = 0.0, veterana: bool = false) -> void:
 	if _is_client_only(): return
 	if not player or not is_instance_valid(player): return
 
@@ -187,20 +206,25 @@ func _disparar_flecha_perseguidora() -> void:
 	get_tree().current_scene.add_child(flecha, true)
 	flecha.global_position = global_position
 
-	if _sfx_player:
+	if _sfx_player and is_zero_approx(angulo_extra):
 		_sfx_player.play()
 
 	if flecha.has_method("iniciar_flecha"):
-		# Nerfear el daño de la flecha para que no aumente demasiado (escala 1/3 del poder del arquero, mín 1, máx 3)
 		var dano_flecha = clampi(int(poder_ataque / 3.0) + 1, 1, 3)
-		flecha.iniciar_flecha(player, dano_flecha, self)
+		flecha.iniciar_flecha(player, dano_flecha, self, angulo_extra, veterana)
 
-# ─────────────────────────────────────────────────────────────
-#  DAMAGE
-# ─────────────────────────────────────────────────────────────
+func _disparar_rafaga_veterana() -> void:
+	if _is_client_only(): return
+	if not player or not is_instance_valid(player): return
+	if _sfx_player:
+		_sfx_player.play()
+	# Disparo doble en abanico cerrado con predicción de movimiento
+	var apertura := deg_to_rad(9.5)
+	_disparar_flecha_perseguidora(-apertura, true)
+	_disparar_flecha_perseguidora(apertura, true)
+
 func recibir_dano(cantidad: int) -> void:
 	if is_dead or is_spawning: return
-	# En red: solo el host procesa daño en enemigos
 	if _is_client_only(): return
 
 	salud_actual -= cantidad
@@ -216,6 +240,9 @@ func _efecto_dano() -> void:
 func _morir() -> void:
 	if is_dead: return
 	is_dead = true
+	if is_instance_valid(_sfx_player):
+		_sfx_player.stop()
+		_sfx_player.stream = null
 	murio.emit(global_position)
 
 	set_collision_layer_value(3, false)
@@ -224,13 +251,12 @@ func _morir() -> void:
 	velocity = Vector2.ZERO
 
 	if sprite:
+		sprite.modulate = Color.WHITE
 		sprite.play("death")
 
-	# Enviar RPC explícito de muerte a los clientes antes de liberar el nodo
 	if NetworkManager.is_multiplayer_active() and NetworkManager.is_server():
 		_rpc_sync_enemy.rpc(global_position, "death", false, 0, true)
-		
-	# Esperar a que termine la animación de muerte
+
 	if sprite:
 		await sprite.animation_finished
 	else:
@@ -245,15 +271,9 @@ func desvanecer_y_morir() -> void:
 	t.tween_property(self, "modulate:a", 0.0, 0.5)
 	t.tween_callback(queue_free)
 
-# ─────────────────────────────────────────────────────────────
-#  PLAYER LOOKUP  — usa PlayerRegistry (multi-target automático)
-# ─────────────────────────────────────────────────────────────
 func _obtener_jugador_mas_cercano() -> Node:
 	return PlayerRegistry.get_nearest_player_to(global_position)
 
-# ─────────────────────────────────────────────────────────────
-#  RANGE SIGNAL
-# ─────────────────────────────────────────────────────────────
 func _on_rango_ataque_body_entered(body: Node2D) -> void:
 	if _is_client_only(): return
 	if body.is_in_group("jugador") or body.is_in_group("Jugador"):
@@ -276,11 +296,11 @@ func _rpc_sync_enemy(pos: Vector2, anim: String, flip: bool, salud: int, dead: b
 	net_position = pos
 	net_anim = anim
 	net_flip = flip
-	
+
 	if salud < salud_actual:
 		_efecto_dano()
 	salud_actual = salud
-	
+
 	if dead and not is_dead:
 		_morir_client()
 	is_dead = dead

@@ -258,10 +258,10 @@ func _toggle_hud(visible_state: bool) -> void:
 
 	# Ocultar también el contador de estadísticas del escenario si existe
 	var escenario = get_tree().current_scene
-	if escenario and "label_contador_muertes" in escenario:
-		var lbl = escenario.label_contador_muertes
-		if is_instance_valid(lbl):
-			lbl.visible = visible_state
+	if escenario:
+		for prop in ["label_contador_muertes", "label_score"]:
+			if prop in escenario and is_instance_valid(escenario.get(prop)):
+				escenario.get(prop).visible = visible_state
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:

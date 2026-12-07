@@ -1,0 +1,7 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://Scenes/UI/Personajes/Villanos/Lancero/lancero.tscn" id="base"]
+[ext_resource type="Script" path="res://Scenes/UI/Personajes/Villanos/Lancero/lancero_veterano.gd" id="ia"]
+
+[node name="LanceroVeterano" instance=ExtResource("base")]
+script = ExtResource("ia")
