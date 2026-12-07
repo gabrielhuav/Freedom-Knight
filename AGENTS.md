@@ -9,8 +9,10 @@
 - Antes de pedir aprobacion, presentar el enlace del PR, el commit revisado, los cambios, las pruebas ejecutadas, sus resultados y cualquier limitacion pendiente.
 - Una solicitud de revision, correccion o pruebas no autoriza la fusion. Que las pruebas pasen tampoco autoriza la fusion.
 - Si aparecen commits nuevos despues de la aprobacion, repetir las comprobaciones afectadas y solicitar una nueva aprobacion antes de fusionar.
-- No activar auto-merge, aprobar en nombre de Gabriel ni eludir protecciones de `main`.
-- La aprobacion en el chat y las revisiones obligatorias de GitHub son requisitos separados: cumplir ambos antes de fusionar.
+- No activar auto-merge, aprobar en nombre de Gabriel ni eludir protecciones de `main` fuera de la excepcion de administrador autorizada abajo.
+- Excepcion autorizada por Gabriel: el administrador puede integrar mediante PR sus PR propios y los de colaboradores sin la revision aprobatoria de GitHub, exclusivamente despues de la aprobacion explicita de Gabriel para ese PR y su commit final. Se permite usar la opcion de integracion de administrador solo para esa excepcion.
+- La excepcion no permite push directo a `main`, force-push, borrado de la rama, omitir comprobaciones ni activar auto-merge. El workflow obligatorio de Godot debe pasar para el commit final y la rama debe estar actualizada con `main`.
+- Las revisiones de colaboradores siguen siendo obligatorias para quienes no usan la excepcion de administrador. La aprobacion en el chat y las revisiones obligatorias de GitHub son requisitos separados cuando no aplica dicha excepcion.
 
 ## Desarrollo y validacion
 

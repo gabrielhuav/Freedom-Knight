@@ -197,6 +197,8 @@ func _on_texture_button_pressed_guardar() -> void:
 				datos_a_guardar["dragon_spawned"] = escenario.dragon_spawned
 			if "guardian_spawned" in escenario:
 				datos_a_guardar["guardian_spawned"] = escenario.guardian_spawned
+			if "score_actual" in escenario:
+				datos_a_guardar["score_actual"] = escenario.score_actual
 		
 		SaveManager.guardar_datos_con_nombre(nombre_partida, datos_a_guardar)
 		print("Partida guardada con éxito: " + nombre_partida)

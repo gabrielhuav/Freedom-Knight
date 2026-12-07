@@ -53,6 +53,11 @@ func _ready():
 	# Desactivar salir directo
 	get_tree().quit_on_go_back = false
 
+func _exit_tree() -> void:
+	if is_instance_valid(music_player):
+		music_player.stop()
+		music_player.stream = null
+
 # --- FUNCIONES DE COLOR ---
 func _oscurecer_boton(boton_seleccionado):
 	boton_seleccionado.modulate = Color(0.5, 0.5, 0.5) 
