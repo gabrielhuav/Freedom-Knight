@@ -286,10 +286,8 @@ label_settings = SubResource("LabelSettings_dvisc")
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[connection signal="finished" from="MusicPlayer" to="." method="_on_music_player_finished"]
-[connection signal="pressed" from="NuevaPartida/TextureButton" to="." method="_on_texture_button_pressed"]
+[connection signal="finished" from="MusicPlayer" to="MusicPlayer" method="play"]
 [connection signal="pressed" from="NuevaPartida/TextureButton" to="." method="_on_texture_button_pressed_nuevojuego"]
 [connection signal="pressed" from="ContinuarPartida/TextureButton" to="." method="_on_texture_button_pressed_continuarjuego"]
-[connection signal="pressed" from="Prueba/TextureButton" to="." method="_on_texture_button_pressed"]
 [connection signal="pressed" from="Prueba/TextureButton" to="." method="_on_texture_button_pressed_prueba"]
 [connection signal="pressed" from="Configuracion/TextureButton" to="." method="_on_texture_button_pressed_configuracion"]

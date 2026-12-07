@@ -1,33 +1,19 @@
 ## ============================================================
 ##  flecha.gd  — Freedom Knight
 ##  SISTEMA DE PROYECTILES MULTIJUGADOR
-##
-##  ARCHITECTURE:
-##    - El HOST es el único que calcula física, colisiones y daño.
-##    - Los CLIENTES solo renderizan la posición interpolada.
-##    - Cada flecha tiene un projectile_id único para evitar
-##      duplicados y sincronizar destrucción correctamente.
-##    - Anti-ghost: is_destroyed es la única fuente de verdad.
-##    - Sin double-damage: recibir_dano() solo se llama en el host.
-##
-##  SOLITARIO: funciona exactamente igual que antes.
 ## ============================================================
 extends Area2D
 
-# ─────────────────────────────────────────────────────────────
-#  EXPORTS
-# ─────────────────────────────────────────────────────────────
 @export var velocidad         : float = 260.0
 @export var fuerza_persecucion: float = 1.2
 
-# ─────────────────────────────────────────────────────────────
-#  ESTADO
-# ─────────────────────────────────────────────────────────────
 var objetivo     : Node2D = null
 var dano         : int    = 1
 var direccion    : Vector2 = Vector2.RIGHT
 var tirador      : Node2D = null
 var is_destroyed : bool   = false
+var _es_veterana : bool   = false
+var _tiempo_vuelo: float  = 0.0
 
 ## ID único para sincronización en red (host lo asigna al spawnear)
 var projectile_id : int = 0
@@ -38,17 +24,14 @@ var _is_first_sync: bool = true
 var sound_impacto  = preload("res://Sonidos/Efectos/ArcoFlechaEscudo.mp3")
 var _impact_player : AudioStreamPlayer2D
 
-# ─────────────────────────────────────────────────────────────
-#  LIFECYCLE
-# ─────────────────────────────────────────────────────────────
 func _ready() -> void:
 	_impact_player = AudioStreamPlayer2D.new()
 	_impact_player.stream = sound_impacto
-	get_tree().current_scene.add_child.call_deferred(_impact_player)
+	_adjuntar_impact_player.call_deferred()
 
 	sprite.play("idle")
 
-	# Capas de colisión (igual que antes)
+	# Capas de colisión
 	set_collision_layer_value(1, false)
 	set_collision_layer_value(2, false)
 	set_collision_layer_value(3, true)
@@ -57,15 +40,12 @@ func _ready() -> void:
 	set_collision_mask_value(3, false)
 	set_collision_mask_value(4, true)
 
-	# ── CLAVE: En modo cliente, desactivar física y colisiones ──
-	# El cliente solo renderiza; el host procesa todo.
 	if _is_client_only():
 		set_physics_process(false)
 		set_deferred("monitoring", false)
 		set_deferred("monitorable", false)
 		visible = false
 	else:
-		# Host o solitario: conectar señales de colisión
 		if not body_entered.is_connected(_on_body_entered):
 			body_entered.connect(_on_body_entered)
 		if not area_entered.is_connected(_on_area_entered):
@@ -75,49 +55,60 @@ func _ready() -> void:
 func _is_client_only() -> bool:
 	return NetworkManager.is_multiplayer_active() and not NetworkManager.is_server()
 
+func _adjuntar_impact_player() -> void:
+	if not is_instance_valid(_impact_player) or _impact_player.is_queued_for_deletion():
+		return
+	if not is_inside_tree() or get_tree().current_scene == null:
+		_impact_player.queue_free()
+		return
+	get_tree().current_scene.add_child(_impact_player)
+
 func _exit_tree() -> void:
 	if _impact_player and is_instance_valid(_impact_player):
 		if not _impact_player.playing:
 			_impact_player.queue_free()
 
-# ─────────────────────────────────────────────────────────────
-#  INICIALIZACIÓN (llamada por el Arquero)
-# ─────────────────────────────────────────────────────────────
-func iniciar_flecha(target: Node2D, poder: int, quien_dispara: Node2D) -> void:
+func iniciar_flecha(target: Node2D, poder: int, quien_dispara: Node2D, angulo_extra: float = 0.0, es_veterana: bool = false) -> void:
 	objetivo = target
 	dano     = poder
 	tirador  = quien_dispara
+	_es_veterana = es_veterana
+
+	if _es_veterana:
+		velocidad = 345.0
+		fuerza_persecucion = 1.45
+		if is_instance_valid(sprite):
+			sprite.modulate = Color(1.28, 0.86, 0.62)
 
 	if objetivo and is_instance_valid(objetivo):
-		direccion = global_position.direction_to(objetivo.global_position)
-		rotation  = direccion.angle()
+		var punto_destino := objetivo.global_position
+		if _es_veterana and "velocity" in objetivo:
+			punto_destino += objetivo.velocity * 0.22
+		direccion = global_position.direction_to(punto_destino).rotated(angulo_extra)
+		if direccion.is_zero_approx():
+			direccion = Vector2.RIGHT.rotated(angulo_extra)
+		rotation = direccion.angle()
 
-	# Generar ID único: timestamp_millis + nodo instance_id
 	projectile_id = int(Time.get_ticks_msec()) ^ get_instance_id()
 
-# ─────────────────────────────────────────────────────────────
-#  PHYSICS (solo HOST o solitario)
-# ─────────────────────────────────────────────────────────────
 func _physics_process(delta: float) -> void:
 	if is_destroyed: return
+	_tiempo_vuelo += delta
 
 	if objetivo and is_instance_valid(objetivo) and not objetivo.is_queued_for_deletion() and not objetivo.get("is_dead"):
-		var dir_ideal = global_position.direction_to(objetivo.global_position)
-		direccion = direccion.slerp(dir_ideal, fuerza_persecucion * delta)
+		# En ráfaga veterana corrige rumbo al inicio y luego vuela recta para premiar la esquiva lateral
+		if not _es_veterana or _tiempo_vuelo <= 0.55:
+			var dir_ideal = global_position.direction_to(objetivo.global_position)
+			direccion = direccion.slerp(dir_ideal, fuerza_persecucion * delta)
 
 	position += direccion * velocidad * delta
 	rotation  = direccion.angle()
 
-	# ── Sincronizar posición a clientes (host → broadcast) ──
 	if NetworkManager.is_multiplayer_active() and NetworkManager.is_server():
 		_rpc_sync_position.rpc(global_position, rotation)
 
-# ─────────────────────────────────────────────────────────────
-#  SINCRONIZACIÓN DE POSICIÓN (Host → Clientes)
-# ─────────────────────────────────────────────────────────────
 @rpc("authority", "unreliable_ordered")
 func _rpc_sync_position(pos: Vector2, rot: float) -> void:
-	# Solo ejecuta en clientes
 	if NetworkManager.is_server(): return
 	if _is_first_sync:
 		_is_first_sync = false
@@ -127,14 +118,10 @@ func _rpc_sync_position(pos: Vector2, rot: float) -> void:
 		global_position = global_position.lerp(pos, 0.4)
 	rotation = rot
 
-# ─────────────────────────────────────────────────────────────
-#  COLISIONES (solo HOST o solitario)
-# ─────────────────────────────────────────────────────────────
 func _on_body_entered(body: Node) -> void:
 	if is_destroyed: return
 	if body == tirador: return
 
-	# ── PARRY CHECK: espada en el mismo frame ──
 	var areas_chocando = get_overlapping_areas()
 	for a in areas_chocando:
 		if a.name == "HitboxEspada":
@@ -144,7 +131,6 @@ func _on_body_entered(body: Node) -> void:
 				_explotar_y_sincronizar()
 				return
 
-	# ── DAÑO A JUGADOR O ENEMIGO ──
 	if body.has_method("recibir_dano"):
 		if body.is_in_group("jugador") and body.get("is_guarding"):
 			print("¡FLECHA BLOQUEADA POR ESCUDO!")
@@ -152,9 +138,9 @@ func _on_body_entered(body: Node) -> void:
 			print("¡FLECHA IMPACTÓ A %s!" % body.name)
 			body.recibir_dano(dano)
 	elif body is TileMapLayer or (body.name and "Limite" in body.name):
-		pass  # Solo explotar
+		pass
 	else:
-		return  # No explotar contra otros objetos
+		return
 
 	_explotar_y_sincronizar()
 
@@ -168,7 +154,6 @@ func _on_area_entered(area: Area2D) -> void:
 		_explotar_y_sincronizar()
 
 func _find_player_owner_of_hitbox(hitbox_area: Area2D) -> Node:
-	# El hitbox es hijo del caballero
 	return hitbox_area.get_parent() if hitbox_area else null
 
 func _flecha_frente_al_jugador(player: Node) -> bool:
@@ -179,22 +164,15 @@ func _flecha_frente_al_jugador(player: Node) -> bool:
 	else:
 		return global_position.x <= player.global_position.x + 15
 
-# ─────────────────────────────────────────────────────────────
-#  DESTRUCCIÓN
-# ─────────────────────────────────────────────────────────────
-
-## Explotar en el host Y notificar a todos los clientes
 func _explotar_y_sincronizar() -> void:
 	if is_destroyed: return
 	is_destroyed = true
 
-	# Notificar destrucción a clientes ANTES de explotar visualmente
 	if NetworkManager.is_multiplayer_active() and NetworkManager.is_server():
 		_rpc_destroy.rpc()
 
 	_explotar()
 
-## Clientes reciben orden de destrucción del host
 @rpc("authority", "reliable")
 func _rpc_destroy() -> void:
 	if is_destroyed: return
@@ -211,6 +189,7 @@ func _explotar() -> void:
 
 	if sprite and is_instance_valid(sprite):
 		rotation = 0
+		sprite.modulate = Color.WHITE
 		sprite.play("death")
 		await sprite.animation_finished
 		visible = false
@@ -223,9 +202,6 @@ func _destruccion_por_tiempo() -> void:
 	if not is_destroyed:
 		_explotar_y_sincronizar()
 
-# ─────────────────────────────────────────────────────────────
-#  AUDIO
-# ─────────────────────────────────────────────────────────────
 func _play_impact_sound() -> void:
 	if _impact_player and is_instance_valid(_impact_player):
 		_impact_player.global_position = global_position

@@ -1,19 +1,21 @@
-## Guardian de las Sombras - nuevo jefe para Arcade y Boss Rush.
-## Conserva la IA y el combate del jefe de piso; utiliza un aspecto
-## espectral propio con animaciones de reposo, movimiento y ataque.
+## Guardian de las Sombras - jefe para Arcade y Boss Rush.
+## En modo Difícil añade Paso Sombrío (teletransporte espectral al flanco)
+## y pulsos de sombra más veloces desde la primera fase.
 extends "res://Scenes/UI/Personajes/Villanos/jefe/jefe_piso.gd"
 
 const RUTA_SPRITES: String = "res://Scenes/UI/Personajes/Villanos/guardian_sombras/guardian_sombras_sheet.png"
 const RADIO_ONDA: float = 230.0
 const ANTICIPACION_ONDA: float = 0.75
-# Los colores morados ya estan integrados en los sprites.
 const COLOR_SOMBRA := Color.WHITE
 const COLOR_FURIA := Color(1.0, 0.78, 1.0, 1.0)
 
 var fase_dos: bool = false
 var ataques_desde_onda: int = 0
 var _tiempo_impacto: float = 0.0
+var _blink_cooldown: float = 2.2
 
+func _usar_ia_lord_veterano() -> bool:
+	return false
 
 func _ready() -> void:
 	super._ready()
@@ -22,15 +24,13 @@ func _ready() -> void:
 	if not _is_client_only():
 		vida_maxima *= 1.2
 		salud_actual = vida_maxima
-		speed *= 1.15
+		speed *= (1.30 if _es_veterano else 1.15)
+		if _es_veterano:
+			attack_cooldown = 1.08
 		if is_instance_valid(barra_vida):
 			barra_vida.max_value = vida_maxima
 			barra_vida.value = salud_actual
-	# Igual que los demas jefes, no se agrega un nombre flotante.
 
-
-# Se ejecuta DESPUES de _ready() del jefe base. Si la textura falla,
-# se mantienen intactas las animaciones originales y el combate.
 func _aplicar_sprites_personalizados() -> void:
 	var textura: Texture2D = load(RUTA_SPRITES) as Texture2D
 	if textura == null:
@@ -55,14 +55,13 @@ func _aplicar_sprites_personalizados() -> void:
 		cuadros.set_animation_loop(nombre, false)
 	cuadros.set_animation_speed("default", 4.0)
 	cuadros.set_animation_speed("correr", 7.0)
-	cuadros.set_animation_speed("atacar", 6.0)
+	cuadros.set_animation_speed("atacar", 7.5 if _es_veterano else 6.0)
 	cuadros.set_animation_speed("herido", 8.0)
 	cuadros.set_animation_speed("morir", 2.0)
 	animated_sprite.sprite_frames = cuadros
 	animated_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	animated_sprite.scale = Vector2(2.25, 2.25)
 	animated_sprite.play("default")
-
 
 func _agregar_fotogramas(cuadros: SpriteFrames, textura: Texture2D, nombre: String, fila: int, inicio: int, cantidad: int, ancho: int, alto: int) -> void:
 	for columna in range(inicio, inicio + cantidad):
@@ -71,7 +70,6 @@ func _agregar_fotogramas(cuadros: SpriteFrames, textura: Texture2D, nombre: Stri
 		recorte.region = Rect2(columna * ancho, fila * alto, ancho, alto)
 		cuadros.add_frame(nombre, recorte)
 
-
 func recibir_dano(cantidad: int) -> void:
 	if is_dead or _is_client_only():
 		return
@@ -79,24 +77,23 @@ func recibir_dano(cantidad: int) -> void:
 	if not is_dead and not fase_dos and salud_actual <= vida_maxima * 0.5:
 		_activar_fase_dos()
 
-
 func _process(delta: float) -> void:
 	super._process(delta)
-	# En clientes la salud llega por el RPC ya existente del jefe base.
 	if _is_client_only() and not fase_dos and not is_dead:
 		if salud_actual <= vida_maxima * 0.5:
 			_activar_fase_dos()
 
-
-# El jefe base mantiene la persecucion, colisiones y sincronizacion.
-# Solo se dibujan brevemente los cuadros de impacto sin alterar su IA.
 func _physics_process(delta: float) -> void:
+	if not _is_client_only() and not is_dead and _es_veterano:
+		if _blink_cooldown > 0.0:
+			_blink_cooldown -= delta
+		elif not esta_atacando and is_instance_valid(player) and global_position.distance_to(player.global_position) >= 160.0:
+			_ejecutar_paso_sombrio()
+			return
+
 	super._physics_process(delta)
 	if is_dead:
 		return
-	# La hoja espectral mira a la izquierda por defecto. Los cuadros
-	# de movimiento deben reflejarse al avanzar hacia la derecha.
-	# El codigo base usa la orientacion contraria para el jefe original.
 	if not _is_client_only() and is_instance_valid(animated_sprite):
 		if velocity.x > 0.1:
 			animated_sprite.flip_h = true
@@ -111,6 +108,42 @@ func _physics_process(delta: float) -> void:
 			animated_sprite.frame = 0 if _tiempo_impacto > 0.12 else 1
 			animated_sprite.stop()
 
+func _buscar_destino_paso_sombrio() -> Vector2:
+	if not is_instance_valid(player):
+		return global_position
+	var dir_hacia_jugador := global_position.direction_to(player.global_position)
+	if dir_hacia_jugador.is_zero_approx():
+		dir_hacia_jugador = Vector2.RIGHT
+	# Intentar aparecer al flanco o espalda del jugador sin atravesar muros
+	var angulos := [0.0, PI * 0.55, -PI * 0.55, PI]
+	for ang in angulos:
+		var candidato := player.global_position + dir_hacia_jugador.rotated(ang) * 95.0
+		if not test_move(Transform2D(0.0, candidato), Vector2.ZERO):
+			return candidato
+	return global_position.lerp(player.global_position, 0.55)
+
+func _ejecutar_paso_sombrio() -> void:
+	if esta_atacando or is_dead or not is_instance_valid(player):
+		return
+	esta_atacando = true
+	velocity = Vector2.ZERO
+	_blink_cooldown = 2.4 if fase_dos else 3.6
+
+	# Gesto espectral breve antes de desvanecerse
+	modulate = Color(0.75, 0.35, 1.0, 0.22)
+	await get_tree().create_timer(0.20).timeout
+	if is_dead or not is_inside_tree():
+		return
+
+	if is_instance_valid(player):
+		global_position = _buscar_destino_paso_sombrio()
+		var dir_nueva := (player.global_position - global_position).normalized()
+		if is_instance_valid(animated_sprite):
+			animated_sprite.flip_h = dir_nueva.x > 0.0
+
+	modulate = COLOR_FURIA if fase_dos else COLOR_SOMBRA
+	esta_atacando = false
+	_atacar_jugador()
 
 func _activar_fase_dos() -> void:
 	if fase_dos:
@@ -135,7 +168,6 @@ func _activar_fase_dos() -> void:
 	tween.tween_property(aviso, "modulate:a", 0.0, 1.6)
 	tween.tween_callback(aviso.queue_free)
 
-
 func _efecto_dano() -> void:
 	if not esta_atacando:
 		_tiempo_impacto = 0.24
@@ -144,7 +176,6 @@ func _efecto_dano() -> void:
 	var tween := create_tween()
 	tween.tween_property(self, "modulate", destino, 0.22)
 
-
 func _morir() -> void:
 	if is_dead:
 		return
@@ -152,38 +183,37 @@ func _morir() -> void:
 		animated_sprite.play("morir")
 	super._morir()
 
-
 func _morir_client() -> void:
 	if animated_sprite.sprite_frames.has_animation("morir"):
 		animated_sprite.play("morir")
 	super._morir_client()
 
-
 func _atacar_jugador() -> void:
 	if is_dead or not is_instance_valid(player):
 		return
-	if fase_dos and ataques_desde_onda >= 2:
+	var umbral_onda := (1 if fase_dos else 2) if _es_veterano else 2
+	if (fase_dos or _es_veterano) and ataques_desde_onda >= umbral_onda:
 		ataques_desde_onda = 0
 		_lanzar_onda_sombras()
 		return
 	ataques_desde_onda += 1
 	super._atacar_jugador()
 
-
 func _lanzar_onda_sombras() -> void:
 	esta_atacando = true
 	velocity = Vector2.ZERO
 	if animated_sprite.sprite_frames.has_animation("atacar"):
 		animated_sprite.play("atacar")
-	# El anfitrion anuncia el ataque a todos; el daño se aplica solo
-	# en el host para evitar golpes duplicados en multijugador.
+	var anticipacion := 0.48 if _es_veterano else ANTICIPACION_ONDA
+	var radio := 250.0 if _es_veterano else RADIO_ONDA
+
 	if NetworkManager.is_multiplayer_active():
 		if NetworkManager.is_server():
 			rpc_aviso_onda_sombras.rpc()
 	else:
-		_mostrar_aviso_onda()
+		_mostrar_aviso_onda_custom(anticipacion, radio)
 
-	await get_tree().create_timer(ANTICIPACION_ONDA).timeout
+	await get_tree().create_timer(anticipacion).timeout
 	if is_dead or not is_inside_tree():
 		return
 	for objetivo in PlayerRegistry.get_all_players():
@@ -191,19 +221,20 @@ func _lanzar_onda_sombras() -> void:
 			continue
 		if objetivo.get("is_dead") == true:
 			continue
-		if global_position.distance_to(objetivo.global_position) <= RADIO_ONDA:
+		if global_position.distance_to(objetivo.global_position) <= radio:
 			if objetivo.has_method("recibir_dano"):
 				objetivo.recibir_dano(poder_ataque)
 	esta_atacando = false
 	attack_timer = attack_cooldown
 
-
 @rpc("authority", "call_local", "reliable")
 func rpc_aviso_onda_sombras() -> void:
 	_mostrar_aviso_onda()
 
-
 func _mostrar_aviso_onda() -> void:
+	_mostrar_aviso_onda_custom(ANTICIPACION_ONDA, RADIO_ONDA)
+
+func _mostrar_aviso_onda_custom(duracion: float, radio: float) -> void:
 	if is_dead:
 		return
 	var aro := Line2D.new()
@@ -213,12 +244,12 @@ func _mostrar_aviso_onda() -> void:
 	aro.z_index = 8
 	for i in range(49):
 		var angulo := TAU * float(i) / 48.0
-		aro.add_point(Vector2(cos(angulo), sin(angulo)) * RADIO_ONDA)
+		aro.add_point(Vector2(cos(angulo), sin(angulo)) * radio)
 	aro.scale = Vector2(0.85, 0.85)
 	add_child(aro)
 	var tween := create_tween()
 	tween.set_parallel(true)
-	tween.tween_property(aro, "scale", Vector2.ONE, ANTICIPACION_ONDA)
-	tween.tween_property(aro, "modulate:a", 0.0, ANTICIPACION_ONDA)
+	tween.tween_property(aro, "scale", Vector2.ONE, duracion)
+	tween.tween_property(aro, "modulate:a", 0.0, duracion)
 	tween.set_parallel(false)
 	tween.tween_callback(aro.queue_free)
