@@ -469,16 +469,7 @@ func _crear_ui_contador() -> void:
 	canvas.layer = 2
 	add_child(canvas)
 
-	label_score = Label.new()
-	label_score.name = "PuntajeLabel"
-	label_score.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label_score.add_theme_font_size_override("font_size", 16)
-	label_score.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
-	label_score.add_theme_color_override("font_outline_color", Color.BLACK)
-	label_score.add_theme_constant_override("outline_size", 4)
-	label_score.text = "Puntaje: 0  |  Récord: %d" % SaveManager.high_score
-	label_score.position = Vector2(20, 102)
-	canvas.add_child(label_score)
+	_crear_ui_puntaje(canvas)
 
 	label_contador_muertes = Label.new()
 	label_contador_muertes.add_theme_font_size_override("font_size", 16)
@@ -491,6 +482,24 @@ func _crear_ui_contador() -> void:
 		label_contador_muertes.text = "Enemigos Derrotados: 0\nNivel de Dificultad: 1"
 	label_contador_muertes.position = Vector2(20, 150)
 	canvas.add_child(label_contador_muertes)
+
+func _usa_puntaje_solitario() -> bool:
+	return SaveManager.modo_juego == "Arcade" and not NetworkManager.is_multiplayer_active()
+
+func _crear_ui_puntaje(canvas: CanvasLayer) -> void:
+	if not _usa_puntaje_solitario():
+		return
+	label_score = Label.new()
+	label_score.name = "PuntajeLabel"
+	label_score.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label_score.add_theme_font_size_override("font_size", 16)
+	label_score.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
+	label_score.add_theme_color_override("font_outline_color", Color.BLACK)
+	label_score.add_theme_constant_override("outline_size", 4)
+	label_score.text = "Puntaje: 0  |  Récord: %d" % SaveManager.high_score
+	# Reservar dos lineas bajo las estadisticas y el temporizador del escudo.
+	label_score.position = Vector2(20, 240)
+	canvas.add_child(label_score)
 
 # ─────────────────────────────────────────────────────────────
 #  ENEMIES — Solo host
@@ -1436,10 +1445,14 @@ func _get_player_camera() -> Camera2D:
 	return null
 
 func sumar_puntos(puntos: int) -> void:
+	if not _usa_puntaje_solitario():
+		return
 	score_actual += puntos
 	_actualizar_ui_score(SaveManager.actualizar_high_score(score_actual))
 
 func restaurar_score(puntaje: int) -> void:
+	if not _usa_puntaje_solitario():
+		return
 	score_actual = maxi(0, puntaje)
 	SaveManager.actualizar_high_score(score_actual)
 	_actualizar_ui_score(false)
