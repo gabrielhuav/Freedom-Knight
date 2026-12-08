@@ -135,7 +135,7 @@ Tomadas de la versión 1.4 a la resolución nativa del juego, 1200×675.
 
 En el camino juntas oro y equipo, y compras pociones, comida, armaduras y armas al hermano Tomás y a Grukk.
 
-## 🕹️ Controles
+## 👆 Controles
 
 | Acción | Táctil | Teclado | Control |
 |---|---|---|---|
@@ -172,7 +172,7 @@ godot --path freedom-knight                       # correr el juego
 
 `freedom-knight/export_presets.cfg` tiene un preset de **Android** (AAB firmado, `arm64-v8a`, SDK mínimo 24, SDK objetivo 36, paquete `com.richycm.freedomknight`) y otros de **Windows Desktop** y **Web**. Las versiones firmadas leen el keystore de las variables de entorno `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `GODOT_ANDROID_KEYSTORE_RELEASE_USER` y `GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD`, así la contraseña nunca queda escrita en un archivo. Nunca subas keystores, `export_credentials.cfg` ni binarios de exportación nuevos. El proceso completo de publicación está en [`README for IAS/README.md`](README%20for%20IAS/README.md).
 
-## 🏗️ Arquitectura
+## 🧩 Arquitectura
 
 Freedom Knight es **GDScript** puro, sin C# ni addons. Usa el renderer Forward+ y un viewport horizontal de 1200×675 que se estira para llenar cualquier pantalla.
 
@@ -235,7 +235,7 @@ Las reglas completas están en [`AGENTS.md`](AGENTS.md) y [`CONTRIBUTING.md`](CO
 | [`README for IAS/plantilla-acceso-produccion-play.md`](README%20for%20IAS/plantilla-acceso-produccion-play.md) | Una plantilla reutilizable para esa solicitud |
 | [`docs/story-mode/`](docs/story-mode/README.md) | Propuesta de diseño del modo Historia y su prototipo jugable |
 
-## 🗓️ Historial de versiones
+## 📅 Historial de versiones
 
 | Versión | Código | Fecha | Lo principal |
 |---|---|---|---|
