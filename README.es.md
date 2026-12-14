@@ -10,7 +10,10 @@
 </p>
 
 <p align="center">
-  <a href="https://play.google.com/store/apps/details?id=com.richycm.freedomknight"><img alt="Disponible en Google Play" src="https://img.shields.io/badge/Google_Play-Desc%C3%A1rgalo-3DDC84?style=for-the-badge&logo=googleplay&logoColor=white"></a>
+  <a href="https://play.google.com/store/apps/details?id=com.richycm.freedomknight"><img alt="Disponible en Google Play" src="https://play.google.com/intl/en_us/badges/static/images/badges/es-419_badge_web_generic.png" height="72"></a>
+</p>
+
+<p align="center">
   <img alt="Versión 1.4" src="https://img.shields.io/badge/versi%C3%B3n-1.4-E8A33D?style=for-the-badge">
   <img alt="Godot 4.6.3" src="https://img.shields.io/badge/Godot-4.6.3-478CBF?style=for-the-badge&logo=godotengine&logoColor=white">
   <img alt="Android API 24 a 36" src="https://img.shields.io/badge/Android-API_24%E2%80%9336-3DDC84?style=for-the-badge&logo=android&logoColor=white">
