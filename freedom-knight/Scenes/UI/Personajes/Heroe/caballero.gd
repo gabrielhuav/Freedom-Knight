@@ -75,6 +75,7 @@ var _timer_velocidad: Timer
 #  ESTADO
 # ─────────────────────────────────────────────────────────────
 var is_attacking : bool = false
+var _ataque_id    : int = 0
 var is_dead      : bool = false
 
 var sound_espada  = preload("res://Sonidos/Efectos/espada.mp3")
@@ -179,7 +180,10 @@ func _physics_process(delta: float) -> void:
 	if ui and ui.get("menu_pausa") and ui.menu_pausa.visible:
 		is_paused = true
 		velocity = Vector2.ZERO
-		_update_animations(Vector2.ZERO)
+		# No pisar el ataque ni la muerte: en LAN la pausa no detiene el árbol y
+		# cambiar a idle dejaba is_attacking en true para siempre.
+		if not is_attacking and not is_dead:
+			_update_animations(Vector2.ZERO)
 		
 	if is_instance_valid(label_nombre): label_nombre.visible = not is_paused
 	if is_instance_valid(label_nivel): label_nivel.visible = not is_paused
@@ -401,9 +405,16 @@ func _execute_attack() -> void:
 		_sfx_player.play()
 	sprite.sprite_frames.set_animation_loop(ANIM_ATTACK, false)
 	sprite.play(ANIM_ATTACK)
+	_ataque_id += 1
+	var mi_ataque := _ataque_id
 	hitbox.set_deferred("monitoring", true)
 	hitbox.set_deferred("monitorable", true)
-	await sprite.animation_finished
+	# Esperar a que el ataque termine o a que otra animación lo sustituya
+	# (guardia, muerte). animation_finished no llega si la animación se cambia.
+	while is_inside_tree() and sprite.animation == ANIM_ATTACK and sprite.is_playing():
+		await get_tree().process_frame
+	if not is_inside_tree() or mi_ataque != _ataque_id:
+		return
 	hitbox.set_deferred("monitoring", false)
 	hitbox.set_deferred("monitorable", false)
 	is_attacking = false
