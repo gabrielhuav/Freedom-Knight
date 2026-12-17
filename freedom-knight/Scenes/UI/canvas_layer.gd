@@ -265,7 +265,14 @@ func _toggle_hud(visible_state: bool) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		_on_menu_pressed()
+		# El botón atrás de Android entra como la acción "menu" para pasar por las
+		# mismas guardas que Esc: diálogos y títulos de Historia, tienda, mochila
+		# y el diálogo de guardar. Llamar a _on_menu_pressed() directo las saltaba.
+		for pulsado in [true, false]:
+			var evento := InputEventAction.new()
+			evento.action = "menu"
+			evento.pressed = pulsado
+			Input.parse_input_event(evento)
 
 # ─────────────────────────────────────────────────────────────
 #  BOTONES TÁCTILES — callbacks
