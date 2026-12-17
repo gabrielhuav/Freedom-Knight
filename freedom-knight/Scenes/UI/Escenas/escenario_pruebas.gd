@@ -75,6 +75,8 @@ var timer_pociones : Timer
 var jefe_activo    : bool = false
 var dragon_spawned : bool = false
 var guardian_spawned: bool = false
+# Jefe que no pudo aparecer porque no quedaba nadie vivo; se reintenta al reaparecer.
+var _jefe_pendiente: Callable = Callable()
 var es_boss_rush   : bool = false
 var label_score    : Label
 var score_actual   : int = 0
@@ -175,6 +177,12 @@ func _should_run_host_logic() -> bool:
 func reanudar_tras_reaparicion() -> void:
 	# Los bucles que terminaron mientras no quedaba nadie vivo deben volver.
 	if not _should_run_host_logic(): return
+	if _jefe_pendiente.is_valid():
+		# jefe_activo sigue en true: aparece el jefe en vez de las oleadas normales.
+		var reintento := _jefe_pendiente
+		_jefe_pendiente = Callable()
+		reintento.call_deferred()
+		return
 	if es_boss_rush:
 		_mantener_jefes.call_deferred()
 	else:
@@ -1167,6 +1175,9 @@ func _cambiar_mapa(config: Dictionary) -> void:
 				_cargar_siguiente_escena_real.call_deferred(config)
 			)
 		print("[JEFE] ¡El Lord Caballero de la Sombra ha aparecido!")
+	elif jefe_scene:
+		# Nadie vivo al terminar la espera: sin esto jefe_activo quedaba en true para siempre.
+		_jefe_pendiente = _cambiar_mapa.bind(config)
 
 func _spawnear_jefe_dragon() -> void:
 	jefe_activo = true
@@ -1210,6 +1221,8 @@ func _spawnear_jefe_dragon() -> void:
 		if dragon.has_signal("murio"):
 			dragon.murio.connect(func(pos): _on_dragon_murio.call_deferred(pos))
 		print("[JEFE] ¡El Dragón de Fuego ha aparecido!")
+	elif dragon_scene:
+		_jefe_pendiente = _spawnear_jefe_dragon
 
 func _on_dragon_murio(_posicion) -> void:
 	_soltar_equipo_aleatorio(_posicion, true)
