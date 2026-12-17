@@ -524,8 +524,9 @@ prompt oculto, vivió solo en la variable de entorno y se borró al terminar.
 
 Revisión de solo lectura de los 50 scripts, hecha sobre `main` en `59f8808` (la 1.4 publicada,
 más las insignias del README). Se dividió en cuatro áreas: héroe y red, Arcade e interfaz con
-guardado, modo Historia, y enemigos, gata y NPCs. **No se corrigió nada todavía.** Cada
-arreglo debe ir en su propio PR, con pruebas, según `AGENTS.md`.
+guardado, modo Historia, y enemigos, gata y NPCs. Los cuatro de prioridad alta (A1 a A4) se
+corrigen en el PR #17, un commit por fallo. El resto sigue abierto: cada arreglo entra por PR,
+con pruebas, según `AGENTS.md`.
 
 Leyenda: **C** = confirmado leyendo el código (los marcados con ✔ se volvieron a comprobar a
 mano); **P** = plausible, falta reproducirlo. Las líneas son aproximadas a esa fecha y las rutas
@@ -598,7 +599,7 @@ son relativas a `freedom-knight/`.
 
 ### Orden sugerido para arreglar
 
-1. A1 a A4: son pequeños, locales y de alto impacto.
+1. A1 a A4: corregidos en el PR #17 (pendiente de aprobación al 17 dic 2026).
 2. M8 (timers en pausa) y M5 (doble activación): son cambios mecánicos que tocan muchos archivos.
 3. LAN en bloque (A2, M3, M6, M7, M14): probar en dos teléfonos físicos.
 4. Arcade (M1, M2, M12) y Historia (M10, M11, M13).
