@@ -276,6 +276,11 @@ No la arregles por tu cuenta; coméntalo con el equipo primero.
   el clon de todos.
 - **`escenario_pruebas.gd` con 1524 líneas** concentra demasiada responsabilidad.
 - **`temp_mainmenu.gd`** sin referencias.
+- **Fallos conocidos (17 dic 2026).** La revisión completa del código está en `README.md`,
+  sección 8: cuatro fallos de prioridad alta (Arcade sin enemigos tras morir antes de un jefe,
+  caballero bloqueado al pausar en LAN, botón atrás de Android durante los diálogos y lancero
+  que hiere después de muerto) y una lista de fallos medios y bajos. Antes de tocar esos
+  archivos, revisa si tu cambio ya está ahí.
 
 ---
 
