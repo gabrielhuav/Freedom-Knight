@@ -122,10 +122,13 @@ func _atacar() -> void:
 	
 	# Delay un poco más largo para que coincida con el estirón de la lanza
 	await get_tree().create_timer(0.3).timeout
+	# Si murió durante el impulso, la lanza no debe volver a activarse.
+	if is_dead or not is_inside_tree(): return
 	rango_ataque.monitoring = true
 	
 	# Golpe rápido (duración del hitbox)
 	await get_tree().create_timer(0.2).timeout
+	if not is_inside_tree(): return
 	rango_ataque.monitoring = false
 	
 	await sprite.animation_finished
@@ -179,6 +182,7 @@ func _morir() -> void:
 	queue_free()
 
 func _on_rango_ataque_body_entered(body: Node2D) -> void:
+	if is_dead or is_spawning: return
 	if body.is_in_group("jugador") and body.has_method("recibir_dano"):
 		body.recibir_dano(poder_ataque)
 
